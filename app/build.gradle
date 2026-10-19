@@ -10,6 +10,7 @@ def localPropsFile = rootProject.file("local.properties")
 if (localPropsFile.exists()) {
     localPropsFile.withInputStream { localProps.load(it) }
 }
+def appId = localProps.getProperty("APP_ID") ?: project.findProperty("APP_ID") ?: "com.laoba.multitool"
 def mapsApiKey = localProps.getProperty("MAPS_API_KEY") ?: project.findProperty("MAPS_API_KEY") ?: "Ej7yXb88zSEeJBmyUoDw0b40lrQBrU7h"
 def mapsSafeCode = localProps.getProperty("MAPS_SAFE_CODE") ?: project.findProperty("MAPS_SAFE_CODE") ?: ""
 
@@ -34,12 +35,12 @@ android {
     }
 
     defaultConfig {
-        applicationId "com.zcshou.gogogo"
+        applicationId appId
         minSdkVersion 27
         //noinspection ExpiredTargetSdkVersion
         targetSdkVersion 32
-        versionCode 1128
-        versionName '1.12.8' // https://semver.org/lang/zh-CN/
+        versionCode 1129
+        versionName '1.12.9' // https://semver.org/lang/zh-CN/
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += ['zh', 'zh-rCN', 'en', 'en-rUS']
         ndk {

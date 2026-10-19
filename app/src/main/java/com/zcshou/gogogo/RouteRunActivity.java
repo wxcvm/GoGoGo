@@ -245,6 +245,7 @@ public class RouteRunActivity extends BaseActivity {
             isSimulating = false;
             mBtnToggle.setText("开始模拟");
             stopStats();
+            stopService(new Intent(this, ServiceGo.class));
             return;
         }
 
@@ -315,6 +316,8 @@ public class RouteRunActivity extends BaseActivity {
             mSimStartMs = System.currentTimeMillis();
             isSimulating = true;
             mBtnToggle.setText("停止模拟");
+            // 开始模拟后再把服务标记为 started，退出页面/息屏时模拟可继续
+            startService(new Intent(this, ServiceGo.class));
 
             String tips;
             if (usePace) {
@@ -488,7 +491,7 @@ public class RouteRunActivity extends BaseActivity {
 
     private void bindGoService() {
         Intent intent = new Intent(this, ServiceGo.class);
-        startService(intent);
+        // 只绑定，不 startService：未开始模拟前不保持定位注入，避免其他 App 检测到模拟定位在运行
         bindService(intent, mConnection, Context.BIND_AUTO_CREATE);
     }
 
@@ -512,6 +515,10 @@ public class RouteRunActivity extends BaseActivity {
     protected void onDestroy() {
         super.onDestroy();
         stopStats();
+        if (!isSimulating) {
+            // 未在模拟时退出页面，清掉服务，避免后台保持模拟定位
+            stopService(new Intent(this, ServiceGo.class));
+        }
         if (mMapView != null) {
             mMapView.onDestroy();
         }

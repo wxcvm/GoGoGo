@@ -67,6 +67,7 @@ public class ServiceGo extends Service {
     // 位置状态：没有设置过模拟位置前不注入，避免默认坐标（济南）导致"定位跑到别的省"
     private SharedPreferences mPrefs;
     private boolean mHasPosition = false;
+    private boolean mInjectionEnabled = false; // 未开始模拟/传送前不注入，避免后台一直挂在模拟定位状态
     private boolean mProviderErrorReported = false;
     private boolean mSuppressErrorReport = false;
     private boolean mFusedProviderReady = false;
@@ -140,6 +141,7 @@ public class ServiceGo extends Service {
             mCurLat = intent.getDoubleExtra(MainActivity.LAT_MSG_ID, mCurLat);
             mCurAlt = intent.getDoubleExtra(MainActivity.ALT_MSG_ID, mCurAlt);
             mHasPosition = true;
+            mInjectionEnabled = true;
             saveLastPosition();
         }
         if (mJoyStick != null) {
@@ -242,7 +244,7 @@ public class ServiceGo extends Service {
                             // 每 5 秒兜底检查一次 Provider，防止被系统/其他应用重置
                             ensureTestProviders();
                         }
-                        if (mHasPosition) {
+                        if (mHasPosition && mInjectionEnabled) {
                             setLocationNetwork();
                             setLocationGPS();
                             setLocationFused();
@@ -519,6 +521,7 @@ public class ServiceGo extends Service {
             mCurLat = lat;
             mCurAlt = alt;
             mHasPosition = true;
+            mInjectionEnabled = true;
             saveLastPosition();
             mLocHandler.sendEmptyMessage(HANDLER_MSG_ID);
             if (mJoyStick != null) mJoyStick.setCurrentPosition(mCurLng, mCurLat, mCurAlt);
@@ -554,6 +557,7 @@ public class ServiceGo extends Service {
             mCurLng = routePoints.get(0)[0];
             mCurLat = routePoints.get(0)[1];
             mHasPosition = true;
+            mInjectionEnabled = true;
             saveLastPosition();
             isRouteSimulating = true;
         }

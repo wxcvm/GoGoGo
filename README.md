@@ -204,3 +204,14 @@ GPL-3.0-only © ZCShou
 - **开发者选项已选中仍提示未授权**：模拟位置判定改为 AppOps `android:mock_location` 直接查询系统授权，不再依赖 addTestProvider 探测（避免残留 Provider 导致误判）。
 - **运行诊断增强**：新增「模拟位置授权」状态；新增「模拟定位自检」按钮，会真正注入一次测试位置并给出成功/失败结果。
 - **配速可调**：路线模拟新增「按配速」模式（分钟/公里，如 5.30 = 5'30"/km），自动换算速度与步频，与速度/步频模式互斥。
+
+
+## 1.12.9 更新：包名/应用名伪装 + 权限精简 + 后台注入修复
+
+> 背景：部分 App（校跑/银行/游戏反作弊等）会扫描已安装应用，遇到已知包名（如 com.zcshou.gogogo）、ACCESS_MOCK_LOCATION 权限或正在运行的模拟位置 Provider 时会弹“检测到模拟定位软件”。参考“老八 多功能版”APK 的做法（其包名为 com.anthropic.claude、应用名“老八 多功能版”），本版做了以下调整：
+
+- **包名改为 `com.laoba.multitool`**（可通过 `local.properties` 的 `APP_ID=` 或 `-PAPP_ID=` 自定义）；应用名改为“老八 多功能版”。
+- **精简权限**：移除 ACCESS_MOCK_LOCATION、READ_PHONE_STATE、READ_EXTERNAL_STORAGE、SYSTEM_ALERT_WINDOW、WRITE_SETTINGS、READ_LOGS、MOUNT_UNMOUNT_FILESYSTEMS、REQUEST_INSTALL_PACKAGES、ACCESS_BACKGROUND_LOCATION、CHANGE_WIFI_STATE、VIBRATE、WAKE_LOCK 等；仅保留定位/网络/前台服务/NFC/WRITE_SECURE_SETTINGS。
+- **后台模拟定位修复**：路线模拟页只绑定服务，开始模拟后才标记为 started；未模拟时退出页面会停止服务；服务在“未开始传送/模拟”前不注入模拟位置，避免后台一直挂着模拟 Provider 被其他 App 检测到。
+- 说明：应用包名变了，与旧版（com.zcshou.gogogo）可以共存；**请卸载旧版**，否则旧包仍会被扫描到。
+- 说明：改名/减权限只能降低“被扫描到”的概率，不能保证所有第三方 App 都不检测；另外自动开 NFC 所需的 WRITE_SECURE_SETTINGS 权限本身也可能被部分安全类 App 关注。
