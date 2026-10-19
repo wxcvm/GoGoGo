@@ -1,32 +1,42 @@
 package com.zcshou.gogogo;
 
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.nfc.NdefMessage;
 import android.nfc.NdefRecord;
 import android.nfc.NfcAdapter;
 import android.nfc.Tag;
 import android.nfc.tech.Ndef;
 import android.os.Bundle;
+import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.TextView;
 
 import androidx.appcompat.app.ActionBar;
 
 import com.zcshou.utils.GoUtils;
 
-import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Locale;
 
 /**
- * NFC 标签读取：读取 UID / 技术类型 / NDEF 文本或 URI。
+ * NFC 工具：读取 NFC 标签中的 URL/包名并自动填入，或手动填写后模拟 NFC 跳转。
  */
 public class NfcReaderActivity extends BaseActivity implements NfcAdapter.ReaderCallback {
+    private static final String AAR_TYPE = "android.com:pkg";
+
     private NfcAdapter mNfcAdapter;
     private TextView mTvStatus;
-    private TextView mTvResult;
+    private TextView mTvSendStatus;
+    private EditText mEtUrl;
+    private EditText mEtPackage;
     private boolean mReaderEnabled = false;
 
     @Override
@@ -37,40 +47,42 @@ public class NfcReaderActivity extends BaseActivity implements NfcAdapter.Reader
         ActionBar actionBar = getSupportActionBar();
         if (actionBar != null) {
             actionBar.setDisplayHomeAsUpEnabled(true);
-            actionBar.setTitle("NFC 标签读取");
+            actionBar.setTitle("NFC 工具");
         }
 
         mTvStatus = findViewById(R.id.tv_nfc_status);
-        mTvResult = findViewById(R.id.tv_nfc_result);
+        mTvSendStatus = findViewById(R.id.tv_nfc_send_status);
+        mEtUrl = findViewById(R.id.et_nfc_url);
+        mEtPackage = findViewById(R.id.et_nfc_package);
 
-        Button btnTry = findViewById(R.id.btn_nfc_try);
-        Button btnSettings = findViewById(R.id.btn_nfc_settings);
-        Button btnCopy = findViewById(R.id.btn_nfc_copy);
-
-        btnTry.setOnClickListener(v -> {
-            int ret = GoUtils.enableNfcIfDisabled(this);
-            if (ret == GoUtils.NFC_ENABLED) {
-                GoUtils.DisplayToast(this, "NFC 已开启");
-            } else if (ret == GoUtils.NFC_NEED_PERMISSION) {
-                GoUtils.DisplayToast(this, "自动开启需要 adb 授权，可点“复制自动开启授权命令”");
-            } else if (ret == GoUtils.NFC_ALREADY_ON) {
-                GoUtils.DisplayToast(this, "NFC 已经是开启状态");
-            } else {
-                GoUtils.DisplayToast(this, "开启失败，请到系统设置中手动开启");
+        mEtPackage.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
             }
-            refreshStatus();
-            enableReaderIfPossible();
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+                updatePackageHint(s == null ? "" : s.toString().trim());
+            }
         });
-        btnSettings.setOnClickListener(v -> {
+
+        findViewById(R.id.btn_nfc_copy_url).setOnClickListener(v -> copyText("跳转 URL", mEtUrl));
+        findViewById(R.id.btn_nfc_copy_package).setOnClickListener(v -> copyText("应用包名", mEtPackage));
+        findViewById(R.id.btn_nfc_simulate).setOnClickListener(v -> simulateNfc());
+        findViewById(R.id.btn_nfc_settings).setOnClickListener(v -> {
             if (!GoUtils.openNfcSettings(this)) {
                 GoUtils.DisplayToast(this, "无法打开 NFC 设置页");
             }
         });
-        btnCopy.setOnClickListener(v -> {
+        findViewById(R.id.btn_nfc_grant).setOnClickListener(v -> {
             ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm != null) {
                 cm.setPrimaryClip(ClipData.newPlainText("adb command", GoUtils.getNfcGrantCommand(this)));
-                GoUtils.DisplayToast(this, "命令已复制到剪贴板");
+                GoUtils.DisplayToast(this, "自动开启授权命令已复制");
             }
         });
     }
@@ -79,6 +91,12 @@ public class NfcReaderActivity extends BaseActivity implements NfcAdapter.Reader
     protected void onResume() {
         super.onResume();
         mNfcAdapter = NfcAdapter.getDefaultAdapter(this);
+        if (mNfcAdapter != null && !mNfcAdapter.isEnabled()) {
+            int ret = GoUtils.enableNfcIfDisabled(this);
+            if (ret == GoUtils.NFC_NEED_PERMISSION) {
+                mTvStatus.setText("本机 NFC 未开启；自动开启需要 adb 授权，也可点下方「NFC 设置」手动开启。");
+            }
+        }
         refreshStatus();
         enableReaderIfPossible();
     }
@@ -96,17 +114,12 @@ public class NfcReaderActivity extends BaseActivity implements NfcAdapter.Reader
     }
 
     private void refreshStatus() {
-        if (mTvStatus == null) {
-            return;
-        }
         if (mNfcAdapter == null) {
             mTvStatus.setText("本机不支持 NFC");
-            return;
-        }
-        if (mNfcAdapter.isEnabled()) {
-            mTvStatus.setText("NFC 已开启，把标签靠近手机背面即可读取");
+        } else if (mNfcAdapter.isEnabled()) {
+            mTvStatus.setText("本机 NFC 已开启，碰标签即可自动填入。");
         } else {
-            mTvStatus.setText("NFC 未开启：可点“尝试开启 NFC”，或到系统设置中开启");
+            mTvStatus.setText("本机 NFC 未开启，请先开启 NFC（可点下方「NFC 设置」或授权后自动开启）。");
         }
     }
 
@@ -125,69 +138,186 @@ public class NfcReaderActivity extends BaseActivity implements NfcAdapter.Reader
                     options);
             mReaderEnabled = true;
         } catch (Exception e) {
-            mTvResult.setText("开启 NFC 读取失败：" + e.getMessage());
+            mTvStatus.setText("开启 NFC 读取失败：" + e.getMessage());
+        }
+    }
+
+    private void updatePackageHint(String pkg) {
+        TextView hint = findViewById(R.id.tv_nfc_pkg_hint);
+        if (hint == null) {
+            return;
+        }
+        if (pkg.isEmpty()) {
+            hint.setText("");
+            return;
+        }
+        try {
+            PackageManager pm = getPackageManager();
+            android.content.pm.ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
+            hint.setTextColor(0xFF4CAF50);
+            hint.setText("已安装：" + pm.getApplicationLabel(info));
+        } catch (Exception e) {
+            hint.setTextColor(0xFFE53935);
+            hint.setText("未安装该包名的应用，模拟 NFC 会失败");
+        }
+    }
+
+    private void copyText(String label, EditText editText) {
+        String value = editText.getText().toString().trim();
+        if (value.isEmpty()) {
+            GoUtils.DisplayToast(this, label + "为空");
+            return;
+        }
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText(label, value));
+            GoUtils.DisplayToast(this, label + "已复制");
         }
     }
 
     @Override
     public void onTagDiscovered(Tag tag) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("UID: ").append(bytesToHex(tag.getId())).append('\n');
-        sb.append("技术: ").append(Arrays.toString(tag.getTechList())).append('\n');
+        String url = null;
+        String pkg = null;
+        StringBuilder other = new StringBuilder();
         try {
             Ndef ndef = Ndef.get(tag);
             if (ndef != null) {
                 ndef.connect();
                 NdefMessage message = ndef.getNdefMessage();
-                if (message != null && message.getRecords().length > 0) {
+                if (message != null) {
                     for (NdefRecord record : message.getRecords()) {
-                        sb.append("记录: ").append(describeRecord(record)).append('\n');
+                        String[] parsed = parseRecord(record, other);
+                        if (url == null && parsed[0] != null) {
+                            url = parsed[0];
+                        }
+                        if (pkg == null && parsed[1] != null) {
+                            pkg = parsed[1];
+                        }
                     }
-                } else {
-                    sb.append("NDEF: 无数据\n");
                 }
                 ndef.close();
-            } else {
-                sb.append("NDEF: 非 NDEF 标签\n");
             }
         } catch (Exception e) {
-            sb.append("读取 NDEF 失败: ").append(e.getMessage()).append('\n');
+            other.append("读取标签失败: ").append(e.getMessage()).append(' ');
         }
-        final String text = sb.toString();
+
+        final String foundUrl = url;
+        final String foundPkg = pkg;
+        final String extra = other.toString().trim();
         runOnUiThread(() -> {
-            mTvResult.setText(text);
-            GoUtils.DisplayToast(NfcReaderActivity.this, "已读取到 NFC 标签");
+            boolean filled = false;
+            if (foundUrl != null && !foundUrl.isEmpty()) {
+                mEtUrl.setText(foundUrl);
+                filled = true;
+            }
+            if (foundPkg != null && !foundPkg.isEmpty()) {
+                mEtPackage.setText(foundPkg);
+                updatePackageHint(foundPkg);
+                filled = true;
+            }
+            if (filled) {
+                mTvStatus.setText("已读取 NFC 标签，已自动填入链接/包名。");
+            } else if (!extra.isEmpty()) {
+                mTvStatus.setText("已读取标签，但未识别到 URL/包名（" + extra + "），可手动填写。");
+            } else {
+                mTvStatus.setText("已读取标签，但标签中没有 URL/包名，可手动填写。");
+            }
+            GoUtils.DisplayToast(NfcReaderActivity.this, "已读取 NFC 标签");
         });
     }
 
-    private String describeRecord(NdefRecord record) {
+    /**
+     * 解析单条 NDEF 记录。
+     *
+     * @return 长度为 2 的数组：[url, packageName]，未识别为 null
+     */
+    private String[] parseRecord(NdefRecord record, StringBuilder other) {
+        String[] result = new String[]{null, null};
         try {
-            if (record.getTnf() == NdefRecord.TNF_WELL_KNOWN
-                    && Arrays.equals(record.getType(), NdefRecord.RTD_TEXT)) {
-                byte[] payload = record.getPayload();
-                if (payload.length > 1) {
-                    int status = payload[0] & 0xFF;
-                    int languageLength = status & 0x3F;
-                    Charset charset = (status & 0x80) == 0 ? Charset.forName("UTF-8") : Charset.forName("UTF-16");
-                    int textStart = 1 + languageLength;
-                    return "文本: " + new String(payload, textStart, payload.length - textStart, charset);
+            short tnf = record.getTnf();
+            byte[] type = record.getType();
+            byte[] payload = record.getPayload();
+
+            if (tnf == NdefRecord.TNF_EXTERNAL_TYPE
+                    && Arrays.equals(type, AAR_TYPE.getBytes(StandardCharsets.UTF_8))) {
+                result[1] = new String(payload, StandardCharsets.UTF_8).trim();
+                return result;
+            }
+
+            if ((tnf == NdefRecord.TNF_WELL_KNOWN && Arrays.equals(type, NdefRecord.RTD_URI))
+                    || tnf == NdefRecord.TNF_ABSOLUTE_URI) {
+                Uri uri = record.toUri();
+                if (uri != null) {
+                    result[0] = uri.toString();
                 }
+                return result;
             }
-            if (record.getTnf() == NdefRecord.TNF_WELL_KNOWN
-                    && Arrays.equals(record.getType(), NdefRecord.RTD_URI)) {
-                return "URI: " + record.toUri();
+
+            String text = null;
+            if (tnf == NdefRecord.TNF_WELL_KNOWN && Arrays.equals(type, NdefRecord.RTD_TEXT)) {
+                text = decodeTextRecord(payload);
+            } else if (tnf == NdefRecord.TNF_MIME_MEDIA
+                    && new String(type, StandardCharsets.UTF_8).toLowerCase(Locale.US).startsWith("text/plain")) {
+                text = new String(payload, StandardCharsets.UTF_8).trim();
             }
-            if (record.getTnf() == NdefRecord.TNF_MIME_MEDIA) {
-                return "MIME(" + new String(record.getType(), Charset.forName("UTF-8")) + "): "
-                        + new String(record.getPayload(), Charset.forName("UTF-8"));
+
+            if (text != null) {
+                String[] parts = text.split("\\s+");
+                for (String part : parts) {
+                    String candidate = part.trim();
+                    if (candidate.isEmpty()) {
+                        continue;
+                    }
+                    if (result[0] == null && looksLikeUrl(candidate)) {
+                        result[0] = candidate;
+                    } else if (result[1] == null && looksLikePackage(candidate)) {
+                        result[1] = candidate;
+                    }
+                }
+                if (result[0] == null && result[1] == null) {
+                    other.append(text.length() > 40 ? text.substring(0, 40) : text).append(' ');
+                }
+                return result;
             }
-            return "数据: " + bytesToHex(record.getPayload());
+
+            other.append("记录(").append(hex(payload)).append(") ");
         } catch (Exception e) {
-            return "解析失败: " + e.getMessage();
+            other.append("解析失败 ");
         }
+        return result;
     }
 
-    private String bytesToHex(byte[] bytes) {
+    private String decodeTextRecord(byte[] payload) {
+        if (payload.length < 1) {
+            return null;
+        }
+        int status = payload[0] & 0xFF;
+        int languageLength = status & 0x3F;
+        java.nio.charset.Charset charset = (status & 0x80) == 0
+                ? StandardCharsets.UTF_8 : StandardCharsets.UTF_16;
+        int start = 1 + languageLength;
+        if (start > payload.length) {
+            return null;
+        }
+        return new String(payload, start, payload.length - start, charset).trim();
+    }
+
+    private boolean looksLikeUrl(String text) {
+        String lower = text.toLowerCase(Locale.US);
+        return lower.startsWith("http://") || lower.startsWith("https://")
+                || lower.startsWith("alipays://") || lower.startsWith("weixin://")
+                || lower.contains("://");
+    }
+
+    private boolean looksLikePackage(String text) {
+        if (text.contains(" ") || text.contains("/") || text.contains(":") || text.length() < 3) {
+            return false;
+        }
+        return text.matches("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+");
+    }
+
+    private String hex(byte[] bytes) {
         if (bytes == null) {
             return "";
         }
@@ -196,5 +326,58 @@ public class NfcReaderActivity extends BaseActivity implements NfcAdapter.Reader
             sb.append(String.format(Locale.US, "%02X", b & 0xFF));
         }
         return sb.toString();
+    }
+
+    private void simulateNfc() {
+        String url = mEtUrl.getText().toString().trim();
+        String pkg = mEtPackage.getText().toString().trim();
+        if (url.isEmpty() || pkg.isEmpty()) {
+            showSendStatus("请先填写跳转 URL 和应用包名", false);
+            return;
+        }
+        if (!url.contains("://")) {
+            url = "https://" + url;
+            mEtUrl.setText(url);
+        }
+
+        PackageManager pm = getPackageManager();
+        boolean installed;
+        try {
+            pm.getPackageInfo(pkg, 0);
+            installed = true;
+        } catch (Exception e) {
+            installed = false;
+        }
+        if (!installed) {
+            showSendStatus("未安装包名为 " + pkg + " 的应用", false);
+            return;
+        }
+
+        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+        intent.setPackage(pkg);
+        intent.addCategory(Intent.CATEGORY_DEFAULT);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(intent);
+            showSendStatus("已发送模拟跳转", true);
+        } catch (ActivityNotFoundException e) {
+            Intent launch = pm.getLaunchIntentForPackage(pkg);
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(launch);
+                showSendStatus("目标应用未声明该链接，已直接打开应用", true);
+            } else {
+                showSendStatus("跳转失败：目标应用不支持该链接", false);
+            }
+        } catch (Exception e) {
+            showSendStatus("跳转失败：" + e.getMessage(), false);
+        }
+    }
+
+    private void showSendStatus(String message, boolean success) {
+        mTvSendStatus.setVisibility(View.VISIBLE);
+        mTvSendStatus.setText(message);
+        mTvSendStatus.setTextColor(success ? 0xFF4CAF50 : 0xFFE53935);
+        GoUtils.DisplayToast(this, message);
     }
 }
