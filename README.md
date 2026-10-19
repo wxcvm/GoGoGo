@@ -215,3 +215,20 @@ GPL-3.0-only © ZCShou
 - **后台模拟定位修复**：路线模拟页只绑定服务，开始模拟后才标记为 started；未模拟时退出页面会停止服务；服务在“未开始传送/模拟”前不注入模拟位置，避免后台一直挂着模拟 Provider 被其他 App 检测到。
 - 说明：应用包名变了，与旧版（com.zcshou.gogogo）可以共存；**请卸载旧版**，否则旧包仍会被扫描到。
 - 说明：改名/减权限只能降低“被扫描到”的概率，不能保证所有第三方 App 都不检测；另外自动开 NFC 所需的 WRITE_SECURE_SETTINGS 权限本身也可能被部分安全类 App 关注。
+
+
+## 1.12.10 更新：类名/包名彻底伪装
+
+- 应用包名：`com.laoba.multitool`（可通过 `local.properties` 的 `APP_ID=` 或 `-PAPP_ID=` 修改）
+- 应用名：老八 多功能版
+- **所有 Java 包名/类名由 `com.zcshou.*` 改为 `com.laoba.multitool.*`**（Activity/Service/自定义 View 全部更名，APK 的 dex/manifest 里不再有 com.zcshou 字样），与“老八 多功能版”参考 APK 的做法一致。
+- 权限只保留：定位、WiFi/网络状态、前台服务、INTERNET、NFC、WRITE_SECURE_SETTINGS。
+- 后台模拟注入已限制：未开始传送/模拟前不注入模拟位置，退出路线页会停止服务。
+
+### 安装注意
+- 新包与旧版（com.zcshou.gogogo）是不同应用，**先卸载旧版**，否则旧包仍可能被其他 App 扫描到并弹提示。
+- NFC 自动开启授权命令（新包名）：
+  ```
+  adb shell pm grant com.laoba.multitool android.permission.WRITE_SECURE_SETTINGS
+  ```
+- 如果要继续用百度地图：需要在 lbsyun.baidu.com 按 **新包名 com.laoba.multitool** + 签名 SHA1 `322fe6056c2f116dcdedacff23025a2968fd45d2` 重新申请 AK，或通过 `local.properties` 的 `APP_ID` 改回你已注册的包名。

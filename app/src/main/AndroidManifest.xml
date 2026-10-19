@@ -42,7 +42,7 @@
 
         <service
             android:exported="false"
-            android:name="com.zcshou.service.ServiceGo" />
+            android:name="com.laoba.multitool.service.ServiceGo" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
