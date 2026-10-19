@@ -19,10 +19,20 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # 关键：Windows 下提交到 git 的 gradlew 没有可执行位，这里先补上
+      - name: Make gradlew executable
+        run: chmod +x gradlew || true
+
+      - name: Show environment
+        run: |
+          java -version
+          ls -l gradlew
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -37,24 +47,16 @@ jobs:
       - name: Install SDK components
         run: |
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager --install "platform-tools" "platforms;android-32" "build-tools;36.0.0"
-
-      - name: Show environment
-        run: |
-          java -version
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
-          ./gradlew --version
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
+          yes | sdkmanager --install "platform-tools" "platforms;android-32" "build-tools;36.0.0" || sdkmanager --install "platform-tools" "platforms;android-32" "build-tools;36.0.0"
+          sdkmanager --list_installed | head -30 || true
 
       - name: Build Debug APK (compile check)
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        run: bash ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Build Release APK
         id: release_build
         continue-on-error: true
-        run: ./gradlew assembleRelease --no-daemon --stacktrace
+        run: bash ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: Collect APKs
         if: always()
