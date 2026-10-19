@@ -17,11 +17,16 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
+import android.location.Criteria;
+import android.location.Location;
+import android.location.LocationManager;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -298,10 +303,21 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
      * 启动时自动开启 NFC；没有 WRITE_SECURE_SETTINGS 时给出一次授权引导。
      */
     private void autoEnableNfc() {
+        // NFC 已经开着就什么都不做，避免“明明开着还弹窗”
+        if (GoUtils.isNfcEnabled(this)) {
+            return;
+        }
+        if (!GoUtils.isNfcSupported(this)) {
+            return;
+        }
         int ret = GoUtils.enableNfcIfDisabled(this);
         if (ret == GoUtils.NFC_ENABLED) {
             GoUtils.DisplayToast(this, "NFC 已自动开启");
         } else if (ret == GoUtils.NFC_NEED_PERMISSION) {
+            if (sharedPreferences != null
+                    && sharedPreferences.getBoolean("nfc_guide_suppressed", false)) {
+                return;
+            }
             XLog.i("NFC: 缺少 WRITE_SECURE_SETTINGS，弹窗引导用户授权");
             showNfcPermissionGuide();
         } else if (ret == GoUtils.NFC_FAILED) {
@@ -332,7 +348,12 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                         XLog.e("NFC: 无法打开 NFC 设置页");
                     }
                 })
-                .setNegativeButton("忽略", null)
+                .setNegativeButton("不再提示", (dialog, which) -> {
+                    if (sharedPreferences != null) {
+                        sharedPreferences.edit().putBoolean("nfc_guide_suppressed", true).apply();
+                    }
+                    GoUtils.DisplayToast(this, "已关闭自动提示，可在左侧菜单「NFC 自动开启」中重新设置");
+                })
                 .show();
     }
 
@@ -424,12 +445,16 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                 .setPositiveButton("关闭", null)
                 .create();
         dialog.show();
+        dialog.setButton(AlertDialog.BUTTON_NEUTRAL, "模拟定位自检",
+                (d, w) -> runMockLocationSelfTest(dialog));
 
         StringBuilder sb = new StringBuilder();
         sb.append("定位权限：").append(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ? "已授予" : "未授予").append("\n");
         sb.append("GPS 开关：").append(GoUtils.isGpsOpened(this) ? "已开启" : "未开启").append("\n");
         sb.append("网络：").append(GoUtils.isNetworkAvailable(this) ? "可用" : "不可用").append("\n");
         sb.append("开发者选项：").append(GoUtils.isDeveloperOptionsEnabled(this) ? "已开启" : "未开启").append("\n");
+        sb.append("模拟位置授权：").append(GoUtils.isAllowMockLocation(this)
+                ? "已允许（开发者选项已选中本应用）" : "未允许（开发者选项→选择模拟位置信息应用）").append("\n");
         sb.append("NFC：").append(GoUtils.isNfcSupported(this) ? (GoUtils.isNfcEnabled(this) ? "已开启" : "支持但未开启") : "不支持").append("\n");
         sb.append("NFC 自动开启授权：").append(GoUtils.hasWriteSecureSettings(this) ? "已授权" : "未授权").append("\n");
         sb.append("（AK 检测走 Web 接口：若 AK 仅开通 Android SDK 服务，这里可能提示“服务被禁用”，但仍以地图是否显示为准）\n");
@@ -467,6 +492,64 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                 runOnUiThread(() -> dialog.setMessage(baseInfo + "百度 AK：" + finalResult));
             }
         });
+    }
+
+    /**
+     * 真正尝试创建测试 Provider 并注入一个位置，验证“模拟位置”是否生效。
+     */
+    private void runMockLocationSelfTest(final AlertDialog dialog) {
+        StringBuilder sb = new StringBuilder("模拟定位自检：\n");
+        LocationManager lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        boolean ok = false;
+        String reason = "";
+        try {
+            try {
+                lm.setTestProviderEnabled(LocationManager.GPS_PROVIDER, false);
+            } catch (Exception ignored) {
+            }
+            try {
+                lm.removeTestProvider(LocationManager.GPS_PROVIDER);
+            } catch (Exception ignored) {
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                lm.addTestProvider(LocationManager.GPS_PROVIDER, false, true, false,
+                        false, true, true, true,
+                        android.location.provider.ProviderProperties.POWER_USAGE_HIGH,
+                        android.location.provider.ProviderProperties.ACCURACY_FINE);
+            } else {
+                lm.addTestProvider(LocationManager.GPS_PROVIDER, false, true, false,
+                        false, true, true, true, Criteria.POWER_HIGH, Criteria.ACCURACY_FINE);
+            }
+            lm.setTestProviderEnabled(LocationManager.GPS_PROVIDER, true);
+            Location loc = new Location(LocationManager.GPS_PROVIDER);
+            loc.setLatitude(39.9087);
+            loc.setLongitude(116.3975);
+            loc.setAccuracy(5);
+            loc.setTime(System.currentTimeMillis());
+            loc.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
+            lm.setTestProviderLocation(LocationManager.GPS_PROVIDER, loc);
+            ok = true;
+        } catch (SecurityException e) {
+            reason = "没有模拟位置权限，请在 开发者选项→选择模拟位置信息应用 中选中本应用";
+        } catch (Exception e) {
+            reason = e.getClass().getSimpleName() + ": " + e.getMessage();
+        } finally {
+            try {
+                lm.setTestProviderEnabled(LocationManager.GPS_PROVIDER, false);
+            } catch (Exception ignored) {
+            }
+            try {
+                lm.removeTestProvider(LocationManager.GPS_PROVIDER);
+            } catch (Exception ignored) {
+            }
+        }
+        if (ok) {
+            sb.append("结果：成功，模拟定位可用 ✅\n");
+        } else {
+            sb.append("结果：失败 ❌ ").append(reason).append('\n');
+        }
+        sb.append("提示：自检会临时占用 GPS 测试 Provider，建议先停止模拟再自检。");
+        dialog.setMessage(sb.toString());
     }
 
     @Override

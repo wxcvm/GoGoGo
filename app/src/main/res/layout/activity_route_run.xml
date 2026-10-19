@@ -107,6 +107,30 @@
             android:layout_marginBottom="5dp">
 
             <CheckBox
+                android:id="@+id/cb_pace_mode"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="按配速"/>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="配速:"/>
+            <EditText
+                android:id="@+id/et_pace"
+                android:layout_width="56dp"
+                android:layout_height="wrap_content"
+                android:inputType="numberDecimal"
+                android:text="5.30"
+                android:gravity="center"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="分钟/公里"/>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="5dp">
+
+            <CheckBox
                 android:id="@+id/cb_cadence_mode"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

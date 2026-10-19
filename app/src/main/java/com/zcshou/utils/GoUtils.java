@@ -1,6 +1,7 @@
 package com.zcshou.utils;
 
 import android.annotation.SuppressLint;
+import android.app.AppOpsManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -17,6 +18,7 @@ import android.net.wifi.WifiManager;
 import android.nfc.NfcAdapter;
 import android.os.Build;
 import android.os.CountDownTimer;
+import android.os.Process;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.widget.Toast;
@@ -88,46 +90,69 @@ public class GoUtils {
         return locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER);
     }
 
-    // 判断是否已在开发者选项中开启模拟位置权限（注意下面临时添加 @SuppressLint("wrongconstant") 以处理 addTestProvider 参数值的 lint 错误）
-    @SuppressLint("wrongconstant")
+    /**
+     * 判断是否已被系统选为“模拟位置信息应用”。
+     * 优先用 AppOps（可靠且无副作用），取不到时回退到 addTestProvider 探测。
+     */
     public static boolean isAllowMockLocation(Context context) {
-        boolean canMockPosition = false;
-        int index;
-
         try {
-            LocationManager locationManager = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);//获得LocationManager引用
-
-            List<String> list = locationManager.getAllProviders();
-            for (index = 0; index < list.size(); index++) {
-                if (list.get(index).equals(LocationManager.GPS_PROVIDER)) {
-                    break;
+            AppOpsManager appOps = (AppOpsManager) context.getSystemService(Context.APP_OPS_SERVICE);
+            if (appOps != null) {
+                int mode = appOps.checkOpNoThrow("android:mock_location",
+                        Process.myUid(), context.getPackageName());
+                if (mode == AppOpsManager.MODE_ALLOWED) {
+                    return true;
+                }
+                if (mode == AppOpsManager.MODE_ERRORED) {
+                    return false;
                 }
             }
-
-            if (index < list.size()) {
-                // 注意，由于 android api 问题，下面的参数会提示错误(以下参数是通过相关API获取的真实GPS参数，不是随便写的)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    locationManager.addTestProvider(LocationManager.GPS_PROVIDER, false, true, false,
-                            false, true, true, true, ProviderProperties.POWER_USAGE_HIGH, ProviderProperties.ACCURACY_FINE);
-                } else {
-                    locationManager.addTestProvider(LocationManager.GPS_PROVIDER, false, true, false,
-                            false, true, true, true, Criteria.POWER_HIGH, Criteria.ACCURACY_FINE);
-                }
-                canMockPosition = true;
-            }
-
-            // 模拟位置可用
-            if (canMockPosition) {
-
-                // remove test provider
-                locationManager.setTestProviderEnabled(LocationManager.GPS_PROVIDER, false);
-                locationManager.removeTestProvider(LocationManager.GPS_PROVIDER);
-            }
-        } catch (SecurityException e) {
-            e.printStackTrace();
+        } catch (Exception ignored) {
         }
+        return canAddTestProvider(context);
+    }
 
-        return canMockPosition;
+    @SuppressLint("wrongconstant")
+    private static boolean canAddTestProvider(Context context) {
+        LocationManager locationManager = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
+        if (locationManager == null) {
+            return false;
+        }
+        boolean canMock = false;
+        try {
+            // 清理可能残留的测试 Provider，避免 IllegalArgumentException 误判
+            try {
+                locationManager.setTestProviderEnabled(LocationManager.GPS_PROVIDER, false);
+            } catch (Exception ignored) {
+            }
+            try {
+                locationManager.removeTestProvider(LocationManager.GPS_PROVIDER);
+            } catch (Exception ignored) {
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                locationManager.addTestProvider(LocationManager.GPS_PROVIDER, false, true, false,
+                        false, true, true, true, ProviderProperties.POWER_USAGE_HIGH, ProviderProperties.ACCURACY_FINE);
+            } else {
+                locationManager.addTestProvider(LocationManager.GPS_PROVIDER, false, true, false,
+                        false, true, true, true, Criteria.POWER_HIGH, Criteria.ACCURACY_FINE);
+            }
+            canMock = true;
+        } catch (SecurityException e) {
+            canMock = false;
+        } catch (Exception e) {
+            // Provider 已存在等非权限异常：按已授权处理，避免误报
+            canMock = true;
+        } finally {
+            try {
+                locationManager.setTestProviderEnabled(LocationManager.GPS_PROVIDER, false);
+            } catch (Exception ignored) {
+            }
+            try {
+                locationManager.removeTestProvider(LocationManager.GPS_PROVIDER);
+            } catch (Exception ignored) {
+            }
+        }
+        return canMock;
     }
 
     /**

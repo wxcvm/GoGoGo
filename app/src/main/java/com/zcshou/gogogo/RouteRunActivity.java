@@ -51,6 +51,8 @@ public class RouteRunActivity extends BaseActivity {
     private Button mBtnToggle;
     private CheckBox mCbSpeedFloat;
     private CheckBox mCbCadenceMode;
+    private CheckBox mCbPaceMode;
+    private EditText mEtPace;
 
     private DataBaseRoute mDb;
     private List<LatLng> mCurrentRoutePoints = new ArrayList<>();
@@ -116,6 +118,8 @@ public class RouteRunActivity extends BaseActivity {
         mTvRunStats = findViewById(R.id.tv_run_stats);
         mCbSpeedFloat = findViewById(R.id.cb_speed_float);
         mCbCadenceMode = findViewById(R.id.cb_cadence_mode);
+        mCbPaceMode = findViewById(R.id.cb_pace_mode);
+        mEtPace = findViewById(R.id.et_pace);
         mBtnToggle = findViewById(R.id.btn_run_toggle);
         Button btnLoad = findViewById(R.id.btn_run_load);
 
@@ -126,12 +130,26 @@ public class RouteRunActivity extends BaseActivity {
 
         mEtCadence.setEnabled(false);
         mEtStride.setEnabled(false);
+        mEtPace.setEnabled(false);
         mCbCadenceMode.setOnCheckedChangeListener((buttonView, isChecked) -> {
             mEtCadence.setEnabled(isChecked);
             mEtStride.setEnabled(isChecked);
-            mEtSpeed.setEnabled(!isChecked);
+            mEtSpeed.setEnabled(!isChecked && !mCbPaceMode.isChecked());
             if (isChecked) {
+                if (mCbPaceMode.isChecked()) {
+                    mCbPaceMode.setChecked(false);
+                }
                 updateSpeedFromCadence();
+            }
+        });
+        mCbPaceMode.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            mEtPace.setEnabled(isChecked);
+            mEtSpeed.setEnabled(!isChecked && !mCbCadenceMode.isChecked());
+            if (isChecked) {
+                if (mCbCadenceMode.isChecked()) {
+                    mCbCadenceMode.setChecked(false);
+                }
+                updateSpeedFromPace();
             }
         });
 
@@ -236,11 +254,27 @@ public class RouteRunActivity extends BaseActivity {
         }
 
         boolean useCadence = mCbCadenceMode.isChecked();
+        boolean usePace = mCbPaceMode.isChecked();
         double speed;
         double cadence = 0;
         double stride = 0;
         try {
-            if (useCadence) {
+            if (usePace) {
+                double pace = parseDouble(mEtPace, 5.30);
+                if (pace < 2.0 || pace > 30.0) {
+                    GoUtils.DisplayToast(this, "配速需在 2~30 分钟/公里之间");
+                    return;
+                }
+                speed = 1000.0 / (pace * 60.0);
+                stride = parseDouble(mEtStride, 0.75);
+                if (stride < 0.2 || stride > 2.0) {
+                    stride = 0.75;
+                }
+                cadence = speed / stride * 60.0;
+                mEtSpeed.setText(String.format(Locale.US, "%.2f", speed));
+                mEtCadence.setText(String.format(Locale.US, "%.0f", cadence));
+                mEtStride.setText(String.format(Locale.US, "%.2f", stride));
+            } else if (useCadence) {
                 cadence = parseDouble(mEtCadence, 180);
                 stride = parseDouble(mEtStride, 0.65);
                 if (cadence < 30 || cadence > 300) {
@@ -282,10 +316,18 @@ public class RouteRunActivity extends BaseActivity {
             isSimulating = true;
             mBtnToggle.setText("停止模拟");
 
-            String tips = useCadence
-                    ? String.format(Locale.US, "开始模拟：步频 %.0f 步/分、步幅 %.2f 米、速度 %.2f m/s、循环 %d 次",
-                    cadence, stride, speed, loopCount)
-                    : String.format(Locale.US, "开始模拟：速度 %.2f m/s、循环 %d 次", speed, loopCount);
+            String tips;
+            if (usePace) {
+                double pace = parseDouble(mEtPace, 5.30);
+                tips = String.format(Locale.US,
+                        "开始模拟：配速 %.2f 分钟/公里（%.2f m/s，约 %.0f 步/分）、循环 %d 次",
+                        pace, speed, cadence, loopCount);
+            } else if (useCadence) {
+                tips = String.format(Locale.US, "开始模拟：步频 %.0f 步/分、步幅 %.2f 米、速度 %.2f m/s、循环 %d 次",
+                        cadence, stride, speed, loopCount);
+            } else {
+                tips = String.format(Locale.US, "开始模拟：速度 %.2f m/s、循环 %d 次", speed, loopCount);
+            }
             GoUtils.DisplayToast(this, tips);
             startStats();
         } catch (NumberFormatException e) {
@@ -295,10 +337,23 @@ public class RouteRunActivity extends BaseActivity {
 
     /** 运动模式预设：步频(步/分) + 步幅(米) */
     private void applyPreset(double cadence, double stride) {
+        if (mCbPaceMode.isChecked()) {
+            mCbPaceMode.setChecked(false);
+        }
         mCbCadenceMode.setChecked(true);
         mEtCadence.setText(String.format(Locale.US, "%.0f", cadence));
         mEtStride.setText(String.format(Locale.US, "%.2f", stride));
         updateSpeedFromCadence();
+    }
+
+    private void updateSpeedFromPace() {
+        try {
+            double pace = parseDouble(mEtPace, 5.30);
+            if (pace > 0) {
+                mEtSpeed.setText(String.format(Locale.US, "%.2f", 1000.0 / (pace * 60.0)));
+            }
+        } catch (NumberFormatException ignored) {
+        }
     }
 
     private void updateSpeedFromCadence() {
