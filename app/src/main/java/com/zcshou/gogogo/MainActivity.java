@@ -334,6 +334,106 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                 .show();
     }
 
+    /**
+     * 抽屉里的 NFC 入口：显示状态、尝试开启、复制 adb 授权命令、跳转 NFC 设置。
+     */
+    private void showNfcStatusDialog() {
+        if (!GoUtils.isNfcSupported(this)) {
+            GoUtils.DisplayToast(this, "本机不支持 NFC");
+            return;
+        }
+        final boolean enabled = GoUtils.isNfcEnabled(this);
+        final boolean granted = GoUtils.hasWriteSecureSettings(this);
+        final String command = GoUtils.getNfcGrantCommand(this);
+        String message = "NFC 状态：" + (enabled ? "已开启" : "未开启")
+                + "\n自动开启权限：" + (granted ? "已授权" : "未授权（需 adb 授权一次）")
+                + "\n\n设备支持 NFC，应用启动时会尝试自动开启。"
+                + (granted ? "" : "\n\n电脑连接后执行：\n" + command);
+        new AlertDialog.Builder(this)
+                .setTitle("NFC 自动开启")
+                .setMessage(message)
+                .setPositiveButton("尝试开启", (dialog, which) -> {
+                    int ret = GoUtils.enableNfcIfDisabled(MainActivity.this);
+                    if (ret == GoUtils.NFC_ENABLED) {
+                        GoUtils.DisplayToast(MainActivity.this, "NFC 已开启");
+                    } else if (ret == GoUtils.NFC_ALREADY_ON) {
+                        GoUtils.DisplayToast(MainActivity.this, "NFC 已经是开启状态");
+                    } else if (ret == GoUtils.NFC_NEED_PERMISSION) {
+                        showNfcPermissionGuide();
+                    } else {
+                        GoUtils.DisplayToast(MainActivity.this, "开启失败，请到系统设置中手动开启");
+                    }
+                })
+                .setNeutralButton("NFC 设置", (dialog, which) -> {
+                    if (!GoUtils.openNfcSettings(this)) {
+                        GoUtils.DisplayToast(this, "无法打开 NFC 设置页");
+                    }
+                })
+                .setNegativeButton("复制授权命令", (dialog, which) -> {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        cm.setPrimaryClip(ClipData.newPlainText("adb command", command));
+                        GoUtils.DisplayToast(this, "命令已复制到剪贴板");
+                    }
+                })
+                .show();
+    }
+
+    /**
+     * 运行诊断：权限/GPS/网络/开发者选项/NFC/百度 AK 是否有效。
+     */
+    private void showDiagnosticsDialog() {
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("运行诊断")
+                .setMessage("检测中...")
+                .setPositiveButton("关闭", null)
+                .create();
+        dialog.show();
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("定位权限：").append(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ? "已授予" : "未授予").append("\n");
+        sb.append("GPS 开关：").append(GoUtils.isGpsOpened(this) ? "已开启" : "未开启").append("\n");
+        sb.append("网络：").append(GoUtils.isNetworkAvailable(this) ? "可用" : "不可用").append("\n");
+        sb.append("开发者选项：").append(GoUtils.isDeveloperOptionsEnabled(this) ? "已开启" : "未开启").append("\n");
+        sb.append("NFC：").append(GoUtils.isNfcSupported(this) ? (GoUtils.isNfcEnabled(this) ? "已开启" : "支持但未开启") : "不支持").append("\n");
+        sb.append("NFC 自动开启授权：").append(GoUtils.hasWriteSecureSettings(this) ? "已授权" : "未授权").append("\n");
+        sb.append("（AK 检测走 Web 接口：若 AK 仅开通 Android SDK 服务，这里可能提示“服务被禁用”，但仍以地图是否显示为准）\n");
+        final String baseInfo = sb.toString();
+        dialog.setMessage(baseInfo + "百度 AK：检测中...");
+
+        final String effectiveAk = GoUtils.getBaiduAk(this);
+        final String apiUrl = "https://api.map.baidu.com/reverse_geocoding/v3/?ak="
+                + effectiveAk + "&output=json&coordtype=bd09ll&location=39.915,116.404";
+        okhttp3.Request request = new okhttp3.Request.Builder().url(apiUrl).get().build();
+        mOkHttpClient.newCall(request).enqueue(new Callback() {
+            @Override
+            public void onFailure(@NonNull Call call, @NonNull IOException e) {
+                runOnUiThread(() -> dialog.setMessage(baseInfo + "百度 AK：网络请求失败（" + e.getMessage() + "）"));
+            }
+
+            @Override
+            public void onResponse(@NonNull Call call, @NonNull Response response) throws IOException {
+                ResponseBody body = response.body();
+                String text = body == null ? "" : body.string();
+                String result;
+                try {
+                    JSONObject json = new JSONObject(text);
+                    int status = json.optInt("status", -1);
+                    String message = json.optString("message", "");
+                    String akBrief = effectiveAk.length() > 8
+                        ? effectiveAk.substring(0, 4) + "****" + effectiveAk.substring(effectiveAk.length() - 4)
+                        : effectiveAk;
+                result = status == 0 ? "有效（status=0，AK=" + akBrief + "）"
+                        : "无效：status=" + status + " " + message + "（AK=" + akBrief + "）";
+                } catch (Exception e) {
+                    result = "响应异常：" + text;
+                }
+                final String finalResult = result;
+                runOnUiThread(() -> dialog.setMessage(baseInfo + "百度 AK：" + finalResult));
+            }
+        });
+    }
+
     @Override
     protected void onPause() {
         XLog.i("MainActivity: onPause");
@@ -553,6 +653,10 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
             else if (id == R.id.nav_route_run) {
                 Intent intent = new Intent(MainActivity.this, RouteRunActivity.class);
                 startActivity(intent);
+            } else if (id == R.id.nav_nfc) {
+                showNfcStatusDialog();
+            } else if (id == R.id.nav_diag) {
+                showDiagnosticsDialog();
             } else if (id == R.id.nav_settings) {
                 Intent intent = new Intent(MainActivity.this, SettingsActivity.class);
                 startActivity(intent);

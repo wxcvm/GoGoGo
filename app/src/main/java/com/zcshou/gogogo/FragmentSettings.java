@@ -86,6 +86,18 @@ public class FragmentSettings extends PreferenceFragmentCompat {
         EditTextPreference pfPosHisValid = findPreference("setting_history_expiration");
         setupDecimalEditTextPreference(pfPosHisValid);
 
+        EditTextPreference pfMapKey = findPreference("setting_map_key");
+        if (pfMapKey != null) {
+            pfMapKey.setSummaryProvider((Preference.SummaryProvider<EditTextPreference>) pref -> {
+                String t = pref.getText();
+                return (t == null || t.trim().isEmpty()) ? "未设置（使用内置 AK）" : "已设置（重启应用后生效）";
+            });
+            pfMapKey.setOnPreferenceChangeListener((preference, newValue) -> {
+                GoUtils.DisplayToast(this.getContext(), "AK 已保存，重启应用后生效");
+                return true;
+            });
+        }
+
         // 设置版本号
         String verName;
         verName = GoUtils.getVersionName(FragmentSettings.this.getContext());

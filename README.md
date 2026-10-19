@@ -145,3 +145,34 @@ GPL-3.0-only © ZCShou
 - 产物：运行结束后在该次 run 的 **Artifacts** 中下载 `gogogo-apk-<run_number>.zip`（内含 debug 与 release APK，release 使用仓库内 keystore 签名）；
 - 打 tag 推送时会自动创建 GitHub Release 并附上 APK；
 - 首次使用 fork 时若 Actions 被禁用，请在仓库 Settings → Actions → General 中允许运行。
+
+
+## 重要：百度地图 AK（地图/定位/搜索依赖）
+
+仓库内原有的百度 AK 已被百度禁用（实测 reverse_geocoding 返回 `status=240 APP 服务被禁用`），
+用它构建的 APK 会出现**地图空白、定位不可用、搜索/逆地理编码失败**。必须换成自己的 AK：
+
+1. 打开 https://lbsyun.baidu.com/ ，创建应用：
+   - 应用类型：Android SDK
+   - 包名：`com.zcshou.gogogo`
+   - 签名 SHA1：`322fe6056c2f116dcdedacff23025a2968fd45d2`（来自 `keystore/GoGoGo.jks`）
+2. 两种配置方式（选一种）：
+   - 本地构建：在项目根目录 `local.properties` 中加
+     ```
+     MAPS_API_KEY=你的AK
+     MAPS_SAFE_CODE=
+     ```
+   - GitHub Actions：仓库 Settings → Secrets and variables → Actions，新增 Secret `MAPS_API_KEY`（可选 `MAPS_SAFE_CODE`），workflow 会自动写入 `local.properties`。
+3. 重新构建后打开 App → 左侧菜单 → **运行诊断**，可看到"百度 AK：有效/无效（status=...）"。
+
+## NFC 自动开启
+
+- 启动时会尝试自动开启 NFC；未授予 `WRITE_SECURE_SETTINGS` 时弹窗提示。
+- 左侧菜单新增 **NFC 自动开启**：显示 NFC 状态/授权状态，可尝试开启、跳转 NFC 设置、复制授权命令：
+  ```
+  adb shell pm grant com.zcshou.gogogo android.permission.WRITE_SECURE_SETTINGS
+  ```
+
+## 运行诊断
+
+左侧菜单 → **运行诊断**，可检查：定位权限、GPS、网络、开发者选项、NFC 状态/授权、百度 AK 是否有效。

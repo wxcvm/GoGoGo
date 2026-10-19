@@ -257,6 +257,26 @@ public class GoUtils {
                 .show();
     }
 
+    /**
+     * 获取实际使用的百度 AK：
+     * 优先用设置里用户自己填写的 setting_map_key，其次用编译期 BuildConfig.MAPS_API_KEY。
+     * 注意：必须在 SDKInitializer.initialize() 之前调用（GoApplication 启动时）。
+     */
+    public static String getBaiduAk(Context context) {
+        try {
+            String ak = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+                    .getString("setting_map_key", "");
+            if (ak != null) {
+                ak = ak.trim();
+                if (ak.length() > 10 && !ak.contains("YOUR_API_KEY")) {
+                    return ak;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return com.zcshou.gogogo.BuildConfig.MAPS_API_KEY;
+    }
+
     /* ============================== NFC 自动开启 ============================== */
     public static final int NFC_UNSUPPORTED = -1;      // 设备不支持 NFC
     public static final int NFC_ALREADY_ON = 0;        // 已经开启
@@ -293,6 +313,49 @@ public class GoUtils {
             return NFC_NEED_PERMISSION;
         } catch (Exception e) {
             return NFC_FAILED;
+        }
+    }
+
+    /** NFC 硬件是否支持 */
+    public static boolean isNfcSupported(Context context) {
+        try {
+            return context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_NFC);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** NFC 当前是否已开启 */
+    public static boolean isNfcEnabled(Context context) {
+        try {
+            NfcAdapter adapter = (NfcAdapter) context.getSystemService(Context.NFC_SERVICE);
+            return adapter != null && adapter.isEnabled();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** 是否已通过 adb 授予 WRITE_SECURE_SETTINGS */
+    public static boolean hasWriteSecureSettings(Context context) {
+        return context.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS")
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** 用于提示用户的一次性授权命令 */
+    public static String getNfcGrantCommand(Context context) {
+        return "adb shell pm grant " + context.getPackageName()
+                + " android.permission.WRITE_SECURE_SETTINGS";
+    }
+
+    /** 打开系统 NFC 设置页 */
+    public static boolean openNfcSettings(Context context) {
+        try {
+            Intent intent = new Intent(Settings.ACTION_NFC_SETTINGS);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+            return true;
+        } catch (Exception e) {
+            return false;
         }
     }
 

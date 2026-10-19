@@ -34,6 +34,18 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew || true
 
+      - name: Configure Baidu AK (feature secret)
+        env:
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          MAPS_SAFE_CODE: ${{ secrets.MAPS_SAFE_CODE }}
+        run: |
+          if [ -n "${MAPS_API_KEY:-}" ]; then
+            printf 'MAPS_API_KEY=%s\nMAPS_SAFE_CODE=%s\n' "$MAPS_API_KEY" "${MAPS_SAFE_CODE:-}" > local.properties
+            echo "使用仓库 Secret MAPS_API_KEY 构建"
+          else
+            echo "::warning::未配置仓库 Secret MAPS_API_KEY，将使用代码内置的已失效 AK，地图/定位会不可用"
+          fi
+
       - name: Prepare Android SDK
         run: |
           set -e

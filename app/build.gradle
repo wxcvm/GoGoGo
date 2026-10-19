@@ -2,6 +2,17 @@ plugins {
     id "com.android.application"
 }
 
+// 百度 Android SDK AK：优先读取 local.properties / -PMAPS_API_KEY，其次使用内置值。
+// 申请地址：https://lbsyun.baidu.com/ ，应用类型选 Android SDK，
+// 包名 com.zcshou.gogogo，签名 SHA1 见 keystore/GoGoGo.jks
+def localProps = new Properties()
+def localPropsFile = rootProject.file("local.properties")
+if (localPropsFile.exists()) {
+    localPropsFile.withInputStream { localProps.load(it) }
+}
+def mapsApiKey = localProps.getProperty("MAPS_API_KEY") ?: project.findProperty("MAPS_API_KEY") ?: "Ej7yXb88zSEeJBmyUoDw0b40lrQBrU7h"
+def mapsSafeCode = localProps.getProperty("MAPS_SAFE_CODE") ?: project.findProperty("MAPS_SAFE_CODE") ?: ""
+
 android {
     compileSdk = 32
     buildToolsVersion = '36.0.0'
@@ -27,8 +38,8 @@ android {
         minSdkVersion 27
         //noinspection ExpiredTargetSdkVersion
         targetSdkVersion 32
-        versionCode 1124
-        versionName '1.12.4' // https://semver.org/lang/zh-CN/
+        versionCode 1125
+        versionName '1.12.5' // https://semver.org/lang/zh-CN/
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += ['zh', 'zh-rCN', 'en', 'en-rUS']
         ndk {
@@ -36,8 +47,9 @@ android {
             abiFilters "arm64-v8a"
         }
         signingConfig = signingConfigs.release
-        buildConfigField "String", "MAPS_SAFE_CODE", "\"YOUR_SAFE_CODE_HERE\""
-        buildConfigField "String", "MAPS_API_KEY", "\"Ej7yXb88zSEeJBmyUoDw0b40lrQBrU7h\""
+        buildConfigField "String", "MAPS_SAFE_CODE", '"' + mapsSafeCode + '"'
+        buildConfigField "String", "MAPS_API_KEY", '"' + mapsApiKey + '"'
+        manifestPlaceholders = [MAPS_API_KEY: mapsApiKey]
     }
 
     buildTypes {

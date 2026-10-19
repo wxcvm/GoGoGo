@@ -63,7 +63,7 @@
         android:theme="@style/AppTheme">
         <meta-data
             android:name="com.baidu.lbsapi.API_KEY"
-            android:value="Ej7yXb88zSEeJBmyUoDw0b40lrQBrU7h" />
+            android:value="${MAPS_API_KEY}" />
         <uses-library
             android:name="org.apache.http.legacy"
             android:required="false" />

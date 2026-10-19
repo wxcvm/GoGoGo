@@ -87,6 +87,17 @@
     </PreferenceCategory>
 
     <PreferenceCategory
+        app:title="地图（百度 AK）"
+        app:iconSpaceReserved="false">
+
+        <EditTextPreference
+            app:key="setting_map_key"
+            app:title="百度地图 AK（重启生效）"
+            app:summary="在 lbsyun.baidu.com 申请：包名 com.zcshou.gogogo + 签名 SHA1 322fe6056c2f116dcdedacff23025a2968fd45d2"
+            app:iconSpaceReserved="false"/>
+    </PreferenceCategory>
+
+    <PreferenceCategory
         app:title="@string/setting_group_about"
         app:iconSpaceReserved="false">
 
