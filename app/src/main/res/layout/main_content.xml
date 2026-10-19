@@ -33,21 +33,6 @@
             app:elevation="6dp"
             app:pressedTranslationZ="12dp" />
 
-        <TextView
-            android:layout_width="122dp"
-            android:layout_height="122dp"
-            android:layout_gravity="bottom|start"
-            android:layout_marginStart="30dp"
-            android:layout_marginBottom="80dp"
-            android:clickable="false"
-            android:elevation="10dp"
-            android:focusable="false"
-            android:gravity="center"
-            android:text="点我进行\n初始化"
-            android:textColor="@android:color/white"
-            android:textSize="22sp"
-            android:textStyle="bold" />
-
         <LinearLayout
             android:id="@+id/search_linear"
             android:layout_width="match_parent"

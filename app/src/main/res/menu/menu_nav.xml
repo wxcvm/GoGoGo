@@ -52,6 +52,14 @@
                 android:icon="@drawable/ic_menu_settings"
                 android:title="@string/nav_menu_nfc" />
             <item
+                android:id="@+id/nav_nfc_reader"
+                android:icon="@drawable/ic_contact"
+                android:title="@string/nav_menu_nfc_reader" />
+            <item
+                android:id="@+id/nav_perm"
+                android:icon="@drawable/ic_user"
+                android:title="@string/nav_menu_perm" />
+            <item
                 android:id="@+id/nav_diag"
                 android:icon="@drawable/ic_menu_feedback"
                 android:title="@string/nav_menu_diag" />

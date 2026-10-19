@@ -120,6 +120,10 @@ public class RouteRunActivity extends BaseActivity {
         Button btnLoad = findViewById(R.id.btn_run_load);
 
         // 步频模式下由步频/步幅换算速度，速度输入框只读展示
+        findViewById(R.id.btn_preset_walk).setOnClickListener(v -> applyPreset(110, 0.62));
+        findViewById(R.id.btn_preset_jog).setOnClickListener(v -> applyPreset(160, 0.75));
+        findViewById(R.id.btn_preset_run).setOnClickListener(v -> applyPreset(180, 0.92));
+
         mEtCadence.setEnabled(false);
         mEtStride.setEnabled(false);
         mCbCadenceMode.setOnCheckedChangeListener((buttonView, isChecked) -> {
@@ -289,6 +293,14 @@ public class RouteRunActivity extends BaseActivity {
         }
     }
 
+    /** 运动模式预设：步频(步/分) + 步幅(米) */
+    private void applyPreset(double cadence, double stride) {
+        mCbCadenceMode.setChecked(true);
+        mEtCadence.setText(String.format(Locale.US, "%.0f", cadence));
+        mEtStride.setText(String.format(Locale.US, "%.2f", stride));
+        updateSpeedFromCadence();
+    }
+
     private void updateSpeedFromCadence() {
         try {
             double cadence = parseDouble(mEtCadence, 180);
@@ -318,29 +330,67 @@ public class RouteRunActivity extends BaseActivity {
             stopStats();
             return;
         }
+        long steps = mServiceBinder.getTotalSteps();
+        double elapsedSec = Math.max(0.0, (System.currentTimeMillis() - mSimStartMs) / 1000.0);
+        double distance;
+        if (mCurrentCadence > 0 && mCurrentStride > 0) {
+            distance = steps * mCurrentStride;
+        } else {
+            distance = elapsedSec * mCurrentSpeed;
+        }
         if (!mServiceBinder.isSimulating()) {
             // 路线跑完（或循环次数用尽），服务内部已停止
             isSimulating = false;
             mBtnToggle.setText("开始模拟");
             stopStats();
-            GoUtils.DisplayToast(this, "路线模拟已结束");
+            mTvRunStats.setText(buildStatsText(steps, distance, elapsedSec));
+            showSimulationSummary(steps, distance, elapsedSec);
             return;
         }
-        long steps = mServiceBinder.getTotalSteps();
-        double elapsedSec = Math.max(0.0, (System.currentTimeMillis() - mSimStartMs) / 1000.0);
-        if (mCurrentCadence > 0 && mCurrentStride > 0) {
-            double distance = steps * mCurrentStride;
-            double minutes = Math.max(0.001, elapsedSec / 60.0);
-            double avgCadence = steps / minutes;
-            mTvRunStats.setText(String.format(Locale.US,
-                    "步数: %d 步 | 距离: %.1f 米 | 平均步频: %.0f 步/分 | 速度: %.2f m/s",
-                    steps, distance, avgCadence, mCurrentSpeed));
-        } else {
-            double distance = elapsedSec * mCurrentSpeed;
-            mTvRunStats.setText(String.format(Locale.US,
-                    "已模拟: %.0f 秒 | 距离: %.1f 米 | 速度: %.2f m/s",
-                    elapsedSec, distance, mCurrentSpeed));
+        mTvRunStats.setText(buildStatsText(steps, distance, elapsedSec));
+    }
+
+    /** 运动数据：步数/距离/时长/配速/卡路里/步频 */
+    private String buildStatsText(long steps, double distanceMeters, double elapsedSec) {
+        double kcal = distanceMeters / 1000.0 * 60.0;
+        double avgCadence = mCurrentCadence > 0
+                ? steps / Math.max(0.001, elapsedSec / 60.0) : 0;
+        return String.format(Locale.US,
+                "步数: %d 步 | 距离: %.0f 米 | 时长: %s | 配速: %s | 约 %.0f 千卡 | 步频: %.0f 步/分",
+                steps, distanceMeters, formatDuration(elapsedSec), formatPace(elapsedSec, distanceMeters),
+                kcal, avgCadence);
+    }
+
+    private String formatDuration(double sec) {
+        int total = (int) Math.max(0, sec);
+        return String.format(Locale.US, "%d:%02d", total / 60, total % 60);
+    }
+
+    private String formatPace(double sec, double meters) {
+        if (meters < 5) {
+            return "--";
         }
+        double minPerKm = (sec / 60.0) / (meters / 1000.0);
+        int minutes = (int) minPerKm;
+        int seconds = (int) Math.round((minPerKm - minutes) * 60);
+        if (seconds == 60) {
+            minutes++;
+            seconds = 0;
+        }
+        return String.format(Locale.US, "%d'%02d\"", minutes, seconds);
+    }
+
+    private void showSimulationSummary(long steps, double distanceMeters, double elapsedSec) {
+        if (isFinishing()) {
+            return;
+        }
+        String message = "本次运动数据：\n\n"
+                + buildStatsText(steps, distanceMeters, elapsedSec);
+        new AlertDialog.Builder(this)
+                .setTitle("运动完成")
+                .setMessage(message)
+                .setPositiveButton("知道了", null)
+                .show();
     }
 
     private double computeRouteDistanceMeters() {

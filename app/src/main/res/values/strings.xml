@@ -109,6 +109,8 @@
     <string name="nav_menu_feedback">问题反馈</string>
     <string name="nav_menu_contact">联系联系作者</string>
     <string name="nav_menu_nfc">NFC 自动开启</string>
+    <string name="nav_menu_nfc_reader">NFC 标签读取</string>
+    <string name="nav_menu_perm">权限与设置</string>
     <string name="nav_menu_diag">运行诊断</string>
     <string name="nav_app_tips">仅供学习使用，否则后果自负!</string>
 

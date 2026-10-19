@@ -17,6 +17,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- NFC：用于启动时自动开启 NFC（enable() 需要 WRITE_SECURE_SETTINGS，需 adb 授权，见应用内提示） -->
     <uses-permission android:name="android.permission.NFC" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
@@ -114,6 +115,11 @@
         <activity
             android:name=".HistoryActivity"
             android:label="@string/app_history"
+            android:exported="false" />
+
+        <activity
+            android:name=".NfcReaderActivity"
+            android:label="NFC 标签读取"
             android:exported="false" />
 
     </application>

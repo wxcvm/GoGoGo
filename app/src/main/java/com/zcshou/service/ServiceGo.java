@@ -8,6 +8,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.location.Criteria;
 import android.location.Location;
 import android.location.LocationManager;
@@ -18,12 +19,15 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.Message;
 import android.os.Process;
 import android.os.SystemClock;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.core.app.NotificationCompat;
+import androidx.preference.PreferenceManager;
 
 import com.elvishew.xlog.XLog;
 import com.zcshou.gogogo.MainActivity;
@@ -59,6 +63,20 @@ public class ServiceGo extends Service {
     private HandlerThread mLocHandlerThread;
     private Handler mLocHandler;
     private boolean isStop = false;
+
+    // 位置状态：没有设置过模拟位置前不注入，避免默认坐标（济南）导致"定位跑到别的省"
+    private SharedPreferences mPrefs;
+    private boolean mHasPosition = false;
+    private boolean mProviderErrorReported = false;
+    private boolean mSuppressErrorReport = false;
+    private boolean mFusedProviderReady = false;
+    private int mLoopCounter = 0;
+
+    private static final String PROVIDER_FUSED = "fused";
+    private static final String PREF_LAT = "last_mock_lat";
+    private static final String PREF_LNG = "last_mock_lng";
+    private static final String PREF_ALT = "last_mock_alt";
+    private static final String PREF_NAME = "last_mock_name";
 
     // 摇杆对象（已禁用，但保留变量以防报错）
     private JoyStick mJoyStick;
@@ -99,10 +117,9 @@ public class ServiceGo extends Service {
     public void onCreate() {
         super.onCreate();
         mLocManager = (LocationManager) this.getSystemService(Context.LOCATION_SERVICE);
-        removeTestProviderNetwork();
-        addTestProviderNetwork();
-        removeTestProviderGPS();
-        addTestProviderGPS();
+        mPrefs = PreferenceManager.getDefaultSharedPreferences(this);
+        ensureTestProviders();
+        loadLastPositionIntoState();
         initGoLocation();
         initNotification();
         initJoyStick();
@@ -117,11 +134,13 @@ public class ServiceGo extends Service {
             return START_NOT_STICKY;
         }
 
-        // 处理正常的启动逻辑
-        if (intent != null) {
-            mCurLng = intent.getDoubleExtra(MainActivity.LNG_MSG_ID, DEFAULT_LNG);
-            mCurLat = intent.getDoubleExtra(MainActivity.LAT_MSG_ID, DEFAULT_LAT);
-            mCurAlt = intent.getDoubleExtra(MainActivity.ALT_MSG_ID, DEFAULT_ALT);
+        // 只有显式携带坐标时才覆盖位置；裸 startService（如路线页）不再重置成默认坐标
+        if (intent != null && intent.hasExtra(MainActivity.LAT_MSG_ID)) {
+            mCurLng = intent.getDoubleExtra(MainActivity.LNG_MSG_ID, mCurLng);
+            mCurLat = intent.getDoubleExtra(MainActivity.LAT_MSG_ID, mCurLat);
+            mCurAlt = intent.getDoubleExtra(MainActivity.ALT_MSG_ID, mCurAlt);
+            mHasPosition = true;
+            saveLastPosition();
         }
         if (mJoyStick != null) {
             mJoyStick.setCurrentPosition(mCurLng, mCurLat, mCurAlt);
@@ -145,6 +164,7 @@ public class ServiceGo extends Service {
     @Override
     public void onDestroy() {
         isStop = true;
+        saveLastPosition();
 
         // 停止并移除位置更新线程
         if (mLocHandler != null) {
@@ -160,8 +180,9 @@ public class ServiceGo extends Service {
         }
 
         // 移除模拟定位提供者
-        removeTestProviderNetwork();
-        removeTestProviderGPS();
+        removeTestProvider(LocationManager.NETWORK_PROVIDER);
+        removeTestProvider(LocationManager.GPS_PROVIDER);
+        removeTestProvider(PROVIDER_FUSED);
 
         // 移除前台通知
         stopForeground(STOP_FOREGROUND_REMOVE);
@@ -216,8 +237,16 @@ public class ServiceGo extends Service {
                         if (isRouteSimulating && mRoutePoints != null && mRoutePoints.size() > 1) {
                             processRouteStep();
                         }
-                        setLocationNetwork();
-                        setLocationGPS();
+                        mLoopCounter++;
+                        if (mLoopCounter % 50 == 1) {
+                            // 每 5 秒兜底检查一次 Provider，防止被系统/其他应用重置
+                            ensureTestProviders();
+                        }
+                        if (mHasPosition) {
+                            setLocationNetwork();
+                            setLocationGPS();
+                            setLocationFused();
+                        }
                         if (mLocationUpdateListener != null) {
                             mLocationUpdateListener.onLocationUpdate(mCurLng, mCurLat, mCurBea);
                         }
@@ -315,83 +344,171 @@ public class ServiceGo extends Service {
     }
 
     // === Mock Location Providers ===
-    private void removeTestProviderGPS() {
+    private void removeTestProvider(String provider) {
         try {
-            if (mLocManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                mLocManager.setTestProviderEnabled(LocationManager.GPS_PROVIDER, false);
-                mLocManager.removeTestProvider(LocationManager.GPS_PROVIDER);
-            }
-        } catch (Exception e) {}
+            mLocManager.setTestProviderEnabled(provider, false);
+        } catch (Exception ignored) {
+        }
+        try {
+            mLocManager.removeTestProvider(provider);
+        } catch (Exception ignored) {
+        }
     }
 
     @SuppressLint("wrongconstant")
-    private void addTestProviderGPS() {
+    private void addTestProvider(String provider, boolean coarse) {
+        removeTestProvider(provider);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                mLocManager.addTestProvider(LocationManager.GPS_PROVIDER, false, true, false, false, true, true, true, ProviderProperties.POWER_USAGE_HIGH, ProviderProperties.ACCURACY_FINE);
+                if (coarse) {
+                    mLocManager.addTestProvider(provider, true, false, true, true, true, true, true,
+                            ProviderProperties.POWER_USAGE_LOW, ProviderProperties.ACCURACY_COARSE);
+                } else {
+                    mLocManager.addTestProvider(provider, false, true, false, false, true, true, true,
+                            ProviderProperties.POWER_USAGE_HIGH, ProviderProperties.ACCURACY_FINE);
+                }
             } else {
-                mLocManager.addTestProvider(LocationManager.GPS_PROVIDER, false, true, false, false, true, true, true, Criteria.POWER_HIGH, Criteria.ACCURACY_FINE);
+                if (coarse) {
+                    mLocManager.addTestProvider(provider, true, false, true, true, true, true, true,
+                            Criteria.POWER_LOW, Criteria.ACCURACY_COARSE);
+                } else {
+                    mLocManager.addTestProvider(provider, false, true, false, false, true, true, true,
+                            Criteria.POWER_HIGH, Criteria.ACCURACY_FINE);
+                }
             }
-            if (!mLocManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                mLocManager.setTestProviderEnabled(LocationManager.GPS_PROVIDER, true);
+            try {
+                mLocManager.setTestProviderEnabled(provider, true);
+            } catch (Exception ignored) {
             }
-        } catch (Exception e) {}
+        } catch (Exception e) {
+            reportProviderError("addTestProvider(" + provider + ")");
+        }
+    }
+
+    private boolean isProviderOn(String provider) {
+        try {
+            return mLocManager.isProviderEnabled(provider);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void addTestProviderFused() {
+        // fused provider 在部分 ROM 上不可添加，失败属于正常情况，不弹错误提示
+        mSuppressErrorReport = true;
+        try {
+            addTestProvider(PROVIDER_FUSED, false);
+            mFusedProviderReady = isProviderOn(PROVIDER_FUSED);
+        } catch (Exception e) {
+            mFusedProviderReady = false;
+        } finally {
+            mSuppressErrorReport = false;
+        }
+    }
+
+    private void ensureTestProviders() {
+        try {
+            if (!isProviderOn(LocationManager.GPS_PROVIDER)) {
+                addTestProvider(LocationManager.GPS_PROVIDER, false);
+            }
+            if (!isProviderOn(LocationManager.NETWORK_PROVIDER)) {
+                addTestProvider(LocationManager.NETWORK_PROVIDER, true);
+            }
+            if (!mFusedProviderReady) {
+                addTestProviderFused();
+            }
+        } catch (Exception e) {
+            reportProviderError("初始化模拟定位 Provider");
+        }
+    }
+
+    private Location buildMockLocation(String provider, boolean coarse) {
+        Location loc = new Location(provider);
+        loc.setAccuracy(coarse ? Criteria.ACCURACY_COARSE : Criteria.ACCURACY_FINE);
+        loc.setAltitude(mCurAlt);
+        loc.setBearing(mCurBea);
+        loc.setLatitude(mCurLat);
+        loc.setLongitude(mCurLng);
+        loc.setTime(System.currentTimeMillis());
+        loc.setSpeed((float) mSpeed);
+        loc.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
+        if (!coarse) {
+            Bundle bundle = new Bundle();
+            bundle.putInt("satellites", 7);
+            loc.setExtras(bundle);
+        }
+        return loc;
     }
 
     private void setLocationGPS() {
         try {
-            Location loc = new Location(LocationManager.GPS_PROVIDER);
-            loc.setAccuracy(Criteria.ACCURACY_FINE);
-            loc.setAltitude(mCurAlt);
-            loc.setBearing(mCurBea);
-            loc.setLatitude(mCurLat);
-            loc.setLongitude(mCurLng);
-            loc.setTime(System.currentTimeMillis());
-            loc.setSpeed((float) mSpeed);
-            loc.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
-            Bundle bundle = new Bundle();
-            bundle.putInt("satellites", 7);
-            loc.setExtras(bundle);
-            mLocManager.setTestProviderLocation(LocationManager.GPS_PROVIDER, loc);
-        } catch (Exception e) {}
-    }
-
-    private void removeTestProviderNetwork() {
-        try {
-            if (mLocManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-                mLocManager.setTestProviderEnabled(LocationManager.NETWORK_PROVIDER, false);
-                mLocManager.removeTestProvider(LocationManager.NETWORK_PROVIDER);
-            }
-        } catch (Exception e) {}
-    }
-
-    @SuppressLint("wrongconstant")
-    private void addTestProviderNetwork() {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                mLocManager.addTestProvider(LocationManager.NETWORK_PROVIDER, true, false, true, true, true, true, true, ProviderProperties.POWER_USAGE_LOW, ProviderProperties.ACCURACY_COARSE);
-            } else {
-                mLocManager.addTestProvider(LocationManager.NETWORK_PROVIDER, true, false, true, true, true, true, true, Criteria.POWER_LOW, Criteria.ACCURACY_COARSE);
-            }
-            if (!mLocManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-                mLocManager.setTestProviderEnabled(LocationManager.NETWORK_PROVIDER, true);
-            }
-        } catch (SecurityException e) {}
+            mLocManager.setTestProviderLocation(LocationManager.GPS_PROVIDER,
+                    buildMockLocation(LocationManager.GPS_PROVIDER, false));
+        } catch (Exception e) {
+            reportProviderError("GPS 模拟位置注入");
+        }
     }
 
     private void setLocationNetwork() {
         try {
-            Location loc = new Location(LocationManager.NETWORK_PROVIDER);
-            loc.setAccuracy(Criteria.ACCURACY_COARSE);
-            loc.setAltitude(mCurAlt);
-            loc.setBearing(mCurBea);
-            loc.setLatitude(mCurLat);
-            loc.setLongitude(mCurLng);
-            loc.setTime(System.currentTimeMillis());
-            loc.setSpeed((float) mSpeed);
-            loc.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
-            mLocManager.setTestProviderLocation(LocationManager.NETWORK_PROVIDER, loc);
-        } catch (Exception e) {}
+            mLocManager.setTestProviderLocation(LocationManager.NETWORK_PROVIDER,
+                    buildMockLocation(LocationManager.NETWORK_PROVIDER, true));
+        } catch (Exception e) {
+            reportProviderError("Network 模拟位置注入");
+        }
+    }
+
+    private void setLocationFused() {
+        if (!mFusedProviderReady) {
+            return;
+        }
+        try {
+            mLocManager.setTestProviderLocation(PROVIDER_FUSED,
+                    buildMockLocation(PROVIDER_FUSED, false));
+        } catch (Exception e) {
+            mFusedProviderReady = false;
+        }
+    }
+
+    private void reportProviderError(String what) {
+        if (mProviderErrorReported || mSuppressErrorReport) {
+            return;
+        }
+        mProviderErrorReported = true;
+        XLog.e("ServiceGo: " + what + " 失败，模拟定位可能不生效");
+        new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(getApplicationContext(),
+                "模拟定位未生效（" + what + "）。请到开发者选项把本应用设为“模拟位置信息应用”，并确认已授权定位权限",
+                Toast.LENGTH_LONG).show());
+    }
+
+    private void saveLastPosition() {
+        if (mPrefs == null || !mHasPosition) {
+            return;
+        }
+        mPrefs.edit()
+                .putString(PREF_LAT, Double.toString(mCurLat))
+                .putString(PREF_LNG, Double.toString(mCurLng))
+                .putString(PREF_ALT, Double.toString(mCurAlt))
+                .apply();
+    }
+
+    private void loadLastPositionIntoState() {
+        try {
+            if (mPrefs == null) {
+                return;
+            }
+            String lat = mPrefs.getString(PREF_LAT, null);
+            String lng = mPrefs.getString(PREF_LNG, null);
+            if (lat == null || lng == null) {
+                return;
+            }
+            mCurLat = Double.parseDouble(lat);
+            mCurLng = Double.parseDouble(lng);
+            mCurAlt = Double.parseDouble(mPrefs.getString(PREF_ALT, Double.toString(DEFAULT_ALT)));
+            mHasPosition = true;
+            XLog.i("ServiceGo: 恢复上次模拟位置 " + mCurLat + "," + mCurLng);
+        } catch (Exception ignored) {
+        }
     }
 
     public class ServiceGoBinder extends Binder {
@@ -401,6 +518,8 @@ public class ServiceGo extends Service {
             mCurLng = lng;
             mCurLat = lat;
             mCurAlt = alt;
+            mHasPosition = true;
+            saveLastPosition();
             mLocHandler.sendEmptyMessage(HANDLER_MSG_ID);
             if (mJoyStick != null) mJoyStick.setCurrentPosition(mCurLng, mCurLat, mCurAlt);
         }
@@ -434,6 +553,8 @@ public class ServiceGo extends Service {
 
             mCurLng = routePoints.get(0)[0];
             mCurLat = routePoints.get(0)[1];
+            mHasPosition = true;
+            saveLastPosition();
             isRouteSimulating = true;
         }
 
@@ -460,6 +581,10 @@ public class ServiceGo extends Service {
 
         public double[] getCurrentPosition() {
             return new double[]{mCurLng, mCurLat};
+        }
+
+        public boolean hasPosition() {
+            return mHasPosition;
         }
     }
 }

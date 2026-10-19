@@ -129,7 +129,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
     public static String mCurrentCity = null;
     private MapView mMapView;
     private static BaiduMap mBaiduMap = null;
-    private static LatLng mMarkLatLngMap = new LatLng(36.547743718042415, 117.07018449827267); // 当前标记的地图点
+    private static LatLng mMarkLatLngMap = null; // 当前标记的地图点（不再默认济南，避免"定位跑到别的省"）
     private static String mMarkName = null;
     private GeoCoder mGeoCoder;
     private SensorManager mSensorManager;
@@ -195,6 +195,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         initNavigationView();
 
         initMap();
+        restoreLastMarkPoint();
 
         // 开屏已移除：首次启动在主界面弹一次用户协议/隐私政策，之后直接申请定位权限
         ensureUserAgreement();
@@ -277,6 +278,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                 initMapLocation();
             } else {
                 GoUtils.DisplayToast(this, getResources().getString(R.string.app_error_permission));
+                showPermissionDeniedDialog();
             }
             checkRunEnvironment();
         }
@@ -374,6 +376,39 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                     if (cm != null) {
                         cm.setPrimaryClip(ClipData.newPlainText("adb command", command));
                         GoUtils.DisplayToast(this, "命令已复制到剪贴板");
+                    }
+                })
+                .show();
+    }
+
+    /**
+     * 权限与设置：集中显示状态并跳转系统页面。
+     */
+    private void showPermissionSettingsDialog() {
+        boolean loc = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        String info = "定位权限：" + (loc ? "已授予" : "未授予")
+                + "\n开发者选项：" + (GoUtils.isDeveloperOptionsEnabled(this) ? "已开启" : "未开启")
+                + "\nNFC：" + (GoUtils.isNfcSupported(this) ? (GoUtils.isNfcEnabled(this) ? "已开启" : "未开启") : "不支持")
+                + "\n\n提示：模拟定位还需要在“开发者选项 → 选择模拟位置信息应用”中选中本应用。";
+        new AlertDialog.Builder(this)
+                .setTitle("权限与设置")
+                .setMessage(info)
+                .setPositiveButton("应用设置", (dialog, which) -> {
+                    Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                    intent.setData(Uri.parse("package:" + getPackageName()));
+                    startActivity(intent);
+                })
+                .setNeutralButton("开发者选项", (dialog, which) -> {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
+                    } catch (Exception e) {
+                        GoUtils.DisplayToast(this, getResources().getString(R.string.app_error_dev));
+                    }
+                })
+                .setNegativeButton("NFC 设置", (dialog, which) -> {
+                    if (!GoUtils.openNfcSettings(this)) {
+                        GoUtils.DisplayToast(this, "无法打开 NFC 设置页");
                     }
                 })
                 .show();
@@ -655,6 +690,10 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                 startActivity(intent);
             } else if (id == R.id.nav_nfc) {
                 showNfcStatusDialog();
+            } else if (id == R.id.nav_nfc_reader) {
+                startActivity(new Intent(MainActivity.this, NfcReaderActivity.class));
+            } else if (id == R.id.nav_perm) {
+                showPermissionSettingsDialog();
             } else if (id == R.id.nav_diag) {
                 showDiagnosticsDialog();
             } else if (id == R.id.nav_settings) {
@@ -750,11 +789,19 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         TextView poiLatitude = poiView.findViewById(R.id.poi_latitude);
         ImageButton ibSave = poiView.findViewById(R.id.poi_save);
         ibSave.setOnClickListener(v -> {
+            if (mMarkLatLngMap == null) {
+                GoUtils.DisplayToast(this, "请先选择位置");
+                return;
+            }
             recordCurrentLocation(mMarkLatLngMap.longitude, mMarkLatLngMap.latitude);
             GoUtils.DisplayToast(this, getResources().getString(R.string.app_location_save));
         });
         ImageButton ibCopy = poiView.findViewById(R.id.poi_copy);
         ibCopy.setOnClickListener(v -> {
+            if (mMarkLatLngMap == null) {
+                GoUtils.DisplayToast(this, "请先选择位置");
+                return;
+            }
             //获取剪贴板管理器：
             ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             // 创建普通字符型ClipData
@@ -844,13 +891,17 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                     } else {
                         if (isFirstLoc) {
                             isFirstLoc = false;
-                            // 这里记录百度地图返回的位置
-                            mMarkLatLngMap = new LatLng(bdLocation.getLatitude(), bdLocation.getLongitude());
-                            MapStatus.Builder builder = new MapStatus.Builder();
-                            builder.target(mMarkLatLngMap).zoom(18.0f);
-                            mBaiduMap.animateMapStatus(MapStatusUpdateFactory.newMapStatus(builder.build()));
-
-                            XLog.i("First Baidu LatLng: " + mMarkLatLngMap);
+                            // 只有在用户尚未选点时才用真实位置初始化，避免覆盖已选中的模拟点
+                            if (mMarkLatLngMap == null) {
+                                mMarkLatLngMap = new LatLng(bdLocation.getLatitude(), bdLocation.getLongitude());
+                                markMap();
+                                MapStatus.Builder builder = new MapStatus.Builder();
+                                builder.target(mMarkLatLngMap).zoom(18.0f);
+                                mBaiduMap.animateMapStatus(MapStatusUpdateFactory.newMapStatus(builder.build()));
+                            } else {
+                                mBaiduMap.setMapStatus(MapStatusUpdateFactory.newLatLngZoom(mMarkLatLngMap, 16.0f));
+                            }
+                            XLog.i("First Baidu LatLng: " + bdLocation.getLatitude() + "," + bdLocation.getLongitude());
                         }
                     }
                 }
@@ -908,6 +959,46 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         //可选，默认false，设置定位时是否需要海拔信息，默认不需要，除基础定位版本都可用
         locationOption.setIsNeedAltitude(false);
         return locationOption;
+    }
+
+    /** 恢复上次选点/模拟点，避免一打开就显示默认坐标（济南） */
+    private void restoreLastMarkPoint() {
+        try {
+            String lat = sharedPreferences.getString("last_mark_lat_bd", null);
+            String lng = sharedPreferences.getString("last_mark_lng_bd", null);
+            if (lat == null || lng == null) {
+                return;
+            }
+            mMarkLatLngMap = new LatLng(Double.parseDouble(lat), Double.parseDouble(lng));
+            markMap();
+            mBaiduMap.setMapStatus(MapStatusUpdateFactory.newLatLngZoom(mMarkLatLngMap, 16.0f));
+        } catch (Exception e) {
+            XLog.e("恢复上次位置失败");
+        }
+    }
+
+    /** 保存当前选点，下次打开恢复 */
+    private void saveLastMarkPoint() {
+        if (mMarkLatLngMap == null) {
+            return;
+        }
+        sharedPreferences.edit()
+                .putString("last_mark_lat_bd", Double.toString(mMarkLatLngMap.latitude))
+                .putString("last_mark_lng_bd", Double.toString(mMarkLatLngMap.longitude))
+                .apply();
+    }
+
+    private void showPermissionDeniedDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("定位权限未授予")
+                .setMessage("没有定位权限时无法读取真实位置，但地图选点/模拟定位仍可使用。\n可到系统设置中手动授予定位权限。")
+                .setPositiveButton("去设置", (dialog, which) -> {
+                    Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                    intent.setData(Uri.parse("package:" + getPackageName()));
+                    startActivity(intent);
+                })
+                .setNegativeButton("取消", null)
+                .show();
     }
 
     //地图上各按键的监听
@@ -993,6 +1084,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
             MarkerOptions ooA = new MarkerOptions().position(mMarkLatLngMap).icon(mMapIndicator);
             mBaiduMap.clear();
             mBaiduMap.addOverlay(ooA);
+            saveLastMarkPoint();
         }
     }
 
@@ -1040,6 +1132,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
     }
 
     private void startGoLocation() {
+        saveLastMarkPoint();
         Intent serviceGoIntent = new Intent(MainActivity.this, ServiceGo.class);
         bindService(serviceGoIntent, mConnection, BIND_AUTO_CREATE);    // 绑定服务和活动，之后活动就可以去调服务的方法了
         double[] latLng = MapUtils.bd2wgs(mMarkLatLngMap.longitude, mMarkLatLngMap.latitude);
@@ -1055,7 +1148,10 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
     }
 
     private void stopGoLocation() {
-        unbindService(mConnection); // 解绑服务，服务要记得解绑，不要造成内存泄漏
+        try {
+            unbindService(mConnection); // 解绑服务，服务要记得解绑，不要造成内存泄漏
+        } catch (Exception ignored) {
+        }
         Intent serviceGoIntent = new Intent(MainActivity.this, ServiceGo.class);
         stopService(serviceGoIntent);
         isMockServStart = false;

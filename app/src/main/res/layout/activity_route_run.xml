@@ -78,6 +78,34 @@
             android:gravity="center_vertical"
             android:layout_marginBottom="5dp">
 
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="运动模式:"/>
+
+            <Button
+                android:id="@+id/btn_preset_walk"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="步行"/>
+
+            <Button
+                android:id="@+id/btn_preset_jog"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="慢跑"/>
+
+            <Button
+                android:id="@+id/btn_preset_run"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="快跑"/>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="5dp">
+
             <CheckBox
                 android:id="@+id/cb_cadence_mode"
                 android:layout_width="wrap_content"
