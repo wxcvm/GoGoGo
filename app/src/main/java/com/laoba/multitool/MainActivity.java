@@ -297,6 +297,38 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
             GoUtils.DisplayToast(this, getResources().getString(R.string.app_error_network));
         }
         autoEnableNfc();
+        autoFixAuthorizationWithRoot();
+    }
+
+    /**
+     * 有 root 时自动补授权：模拟位置 appops、NFC 自动开启权限。
+     * 这样不需要每次都手动执行 ADB（授权本身在重启/覆盖安装后是保留的）。
+     */
+    private void autoFixAuthorizationWithRoot() {
+        final boolean needMock = !GoUtils.isAllowMockLocation(this);
+        final boolean needNfcGrant = GoUtils.isWriteSecureSettingsDeclared(this)
+                && !GoUtils.hasWriteSecureSettings(this);
+        final boolean needNfcOn = GoUtils.isNfcSupported(this) && !GoUtils.isNfcEnabled(this);
+        if (!needMock && !needNfcGrant && !needNfcOn) {
+            return;
+        }
+        new Thread(() -> {
+            if (!GoUtils.hasRoot()) {
+                return;
+            }
+            boolean mock = needMock && GoUtils.grantMockLocationViaRoot(this);
+            boolean wss = needNfcGrant && GoUtils.grantWriteSecureSettingsViaRoot(this);
+            boolean nfc = needNfcOn && GoUtils.enableNfcViaRoot(this);
+            if (mock || wss || nfc) {
+                runOnUiThread(() -> {
+                    StringBuilder msg = new StringBuilder("已通过 root 自动完成：");
+                    if (mock) msg.append("模拟位置授权 ");
+                    if (wss) msg.append("NFC 自动开启授权 ");
+                    if (nfc) msg.append("NFC 开关 ");
+                    GoUtils.DisplayToast(this, msg.toString().trim());
+                });
+            }
+        }).start();
     }
 
     /**
@@ -824,6 +856,8 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                 showPermissionSettingsDialog();
             } else if (id == R.id.nav_adb) {
                 showAdbHelperDialog();
+            } else if (id == R.id.nav_status) {
+                startActivity(new Intent(MainActivity.this, MockStatusActivity.class));
             } else if (id == R.id.nav_stepsim) {
                 startActivity(new Intent(MainActivity.this, StepSimActivity.class));
             } else if (id == R.id.nav_diag) {

@@ -430,6 +430,84 @@ public class GoUtils {
         }
     }
 
+    // ===================== root 便捷授权 =====================
+
+    private static Boolean sHasRoot = null;
+
+    /** 是否有 root（su 可用，结果缓存避免每次 su 弹窗） */
+    public static boolean hasRoot() {
+        if (sHasRoot != null) {
+            return sHasRoot;
+        }
+        java.lang.Process process = null;
+        try {
+            process = Runtime.getRuntime().exec(new String[]{"su", "-c", "id"});
+            sHasRoot = process.waitFor() == 0;
+        } catch (Exception e) {
+            sHasRoot = false;
+        } finally {
+            if (process != null) {
+                process.destroy();
+            }
+        }
+        return sHasRoot;
+    }
+
+    /** 执行 root shell 命令 */
+    public static boolean runRootCommand(String command) {
+        java.lang.Process process = null;
+        try {
+            process = Runtime.getRuntime().exec(new String[]{"su", "-c", command});
+            return process.waitFor() == 0;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (process != null) {
+                process.destroy();
+            }
+        }
+    }
+
+    /** root 授权模拟位置（appops），返回是否已生效 */
+    public static boolean grantMockLocationViaRoot(Context context) {
+        if (isAllowMockLocation(context)) {
+            return true;
+        }
+        if (!hasRoot()) {
+            return false;
+        }
+        runRootCommand("appops set " + context.getPackageName() + " android:mock_location allow");
+        return isAllowMockLocation(context);
+    }
+
+    /** root 授予 WRITE_SECURE_SETTINGS（仅 normal 版声明了该权限时有效） */
+    public static boolean grantWriteSecureSettingsViaRoot(Context context) {
+        if (!isWriteSecureSettingsDeclared(context)) {
+            return false;
+        }
+        if (hasWriteSecureSettings(context)) {
+            return true;
+        }
+        if (!hasRoot()) {
+            return false;
+        }
+        runRootCommand("pm grant " + context.getPackageName()
+                + " android.permission.WRITE_SECURE_SETTINGS");
+        return hasWriteSecureSettings(context);
+    }
+
+    /** root 打开 NFC（svc nfc enable，部分机型可用） */
+    public static boolean enableNfcViaRoot(Context context) {
+        if (isNfcEnabled(context)) {
+            return true;
+        }
+        if (!hasRoot()) {
+            return false;
+        }
+        runRootCommand("svc nfc enable");
+        return isNfcEnabled(context);
+    }
+
     public static  void DisplayToast(Context context, String str) {
         Toast toast = Toast.makeText(context, str, Toast.LENGTH_LONG);
         toast.setGravity(Gravity.TOP, 0, 100);

@@ -332,3 +332,13 @@ adb shell svc nfc enable
 - 打开 App 就提示“模拟定位未生效”：原因是启动时 bindService 会创建 ServiceGo，而 onCreate 里立即初始化 TestProvider 和前台通知；未授权模拟定位时 addTestProvider 失败弹 Toast。现在改为**真正开始模拟/定位时才初始化**，打开 App 不再初始化、不再弹提示、也不再挂通知。
 - NFC 每次启动弹授权引导：NFC 开启判断增加 Settings.Global/Secure 的 `nfc_on` 兜底，并记忆“上次检测到已开启”，避免 ROM 状态同步延迟误判；确认开着时完全不弹窗。
 - 提醒：ADB 版仍需执行一次 `adb shell appops set com.laoba.multitool android:mock_location allow`；normal 版需在开发者选项选中本应用。现在只在开始模拟时检查并提示。
+
+
+## 1.12.20：模拟状态页 + root 自动授权
+
+- 新增菜单「模拟状态（是否生效）」页面（MockStatusActivity）：
+  - 实时显示：模拟定位授权（AppOps）、开发者选项、定位注入状态、NFC 状态、NFC 自动开启权限、root 可用性、LSPosed 模块提示；
+  - 每秒自动刷新，也可手动刷新；
+  - 按钮：一键 root 授权、复制 ADB 命令、打开开发者选项、打开应用设置。
+- 有 root 时，App 启动会自动补授权：`appops set <pkg> android:mock_location allow`、`pm grant <pkg> android.permission.WRITE_SECURE_SETTINGS`（normal 版）、`svc nfc enable`；成功会 Toast 提示。
+- 授权持久性：appops/pm grant 在重启、覆盖安装后保留；卸载重装或 normal/adb 版本互换后需重新授权（root 会自动补）。

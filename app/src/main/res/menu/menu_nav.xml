@@ -64,6 +64,10 @@
                 android:icon="@drawable/ic_menu_dev"
                 android:title="@string/nav_menu_adb" />
             <item
+                android:id="@+id/nav_status"
+                android:icon="@drawable/ic_menu_feedback"
+                android:title="@string/nav_menu_status" />
+            <item
                 android:id="@+id/nav_stepsim"
                 android:icon="@drawable/ic_menu_dev"
                 android:title="@string/nav_menu_stepsim" />

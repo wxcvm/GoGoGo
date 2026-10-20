@@ -99,6 +99,12 @@
             android:theme="@style/AppTheme" />
 
         <activity
+            android:name=".MockStatusActivity"
+            android:label="模拟状态"
+            android:parentActivityName=".MainActivity"
+            android:theme="@style/AppTheme" />
+
+        <activity
             android:name=".NfcReaderActivity"
             android:label="NFC 工具"
             android:exported="false" />

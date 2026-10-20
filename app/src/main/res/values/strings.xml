@@ -112,6 +112,7 @@
     <string name="nav_menu_nfc_reader">NFC 工具</string>
     <string name="nav_menu_perm">权限与设置</string>
     <string name="nav_menu_adb">ADB 授权助手</string>
+    <string name="nav_menu_status">模拟状态（是否生效）</string>
     <string name="nav_menu_stepsim">步数模拟(LSPosed)</string>
     <string name="nav_menu_diag">运行诊断</string>
     <string name="nav_app_tips">仅供学习使用，否则后果自负!</string>
