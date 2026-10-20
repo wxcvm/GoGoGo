@@ -232,3 +232,11 @@ GPL-3.0-only © ZCShou
   adb shell pm grant com.laoba.multitool android.permission.WRITE_SECURE_SETTINGS
   ```
 - 如果要继续用百度地图：需要在 lbsyun.baidu.com 按 **新包名 com.laoba.multitool** + 签名 SHA1 `322fe6056c2f116dcdedacff23025a2968fd45d2` 重新申请 AK，或通过 `local.properties` 的 `APP_ID` 改回你已注册的包名。
+
+
+## 1.12.11 更新：恢复模拟位置应用列表显示
+
+- 恢复声明 `android.permission.ACCESS_MOCK_LOCATION`：Android 的“开发者选项 → 选择模拟位置信息应用”列表是按该权限筛选应用的，1.12.9/1.12.10 移除后导致列表里找不到本应用。
+- 保留 1.12.10 的包名/类名伪装与权限精简（其他高危权限仍已移除）。
+- 权衡：该权限声明本身可能被部分“反作弊/安全”App 当作模拟定位软件特征；如果更在意不被弹提示、且有 adb 条件，可以不装带该权限的版本，改用：
+  `adb shell appops set com.laoba.multitool android:mock_location allow`
