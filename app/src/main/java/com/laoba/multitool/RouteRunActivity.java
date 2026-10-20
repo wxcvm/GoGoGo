@@ -425,12 +425,8 @@ public class RouteRunActivity extends BaseActivity {
         }
         long steps = mServiceBinder.getTotalSteps();
         double elapsedSec = Math.max(0.0, (System.currentTimeMillis() - mSimStartMs) / 1000.0);
-        double distance;
-        if (mCurrentCadence > 0 && mCurrentStride > 0) {
-            distance = steps * mCurrentStride;
-        } else {
-            distance = elapsedSec * mCurrentSpeed;
-        }
+        // 以速度×时间作为距离/配速的权威值，避免步数累计抖动导致配速显示漂移
+        double distance = elapsedSec * mCurrentSpeed;
         if (!mServiceBinder.isSimulating()) {
             // 路线跑完（或循环次数用尽），服务内部已停止
             isSimulating = false;
@@ -448,11 +444,12 @@ public class RouteRunActivity extends BaseActivity {
         double kcal = distanceMeters / 1000.0 * 60.0;
         double avgCadence = mCurrentCadence > 0
                 ? steps / Math.max(0.001, elapsedSec / 60.0) : 0;
+        double speed = elapsedSec > 0.5 ? distanceMeters / elapsedSec : 0;
         String mockStatus = mServiceBinder == null ? "" : " | 定位注入: " + mServiceBinder.getMockStatusText();
         return String.format(Locale.US,
-                "步数: %d 步 | 距离: %.0f 米 | 时长: %s | 配速: %s | 约 %.0f 千卡 | 步频: %.0f 步/分%s",
+                "步数: %d 步 | 距离: %.0f 米 | 时长: %s | 配速: %s | 速度: %.2f m/s (%.1f km/h) | 约 %.0f 千卡 | 步频: %.0f 步/分%s",
                 steps, distanceMeters, formatDuration(elapsedSec), formatPace(elapsedSec, distanceMeters),
-                kcal, avgCadence, mockStatus);
+                speed, speed * 3.6, kcal, avgCadence, mockStatus);
     }
 
     private String formatDuration(double sec) {

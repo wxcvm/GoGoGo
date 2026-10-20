@@ -272,7 +272,9 @@ public class ServiceGo extends Service {
         double elapsedSec = (mLastTickNanos == 0) ? 0.1 : (now - mLastTickNanos) / 1_000_000_000.0;
         mLastTickNanos = now;
         if (elapsedSec <= 0) return;
-        if (elapsedSec > 1.0) elapsedSec = 1.0; // 休眠/卡顿后不要一次跳太远
+        // 后台/息屏时 Handler 可能被系统节流，若把 elapsedSec 截断成 1 秒，
+        // 模拟速度就会比设定值慢好几倍（配速变慢）。这里按真实经过时间补进度。
+        if (elapsedSec > 120.0) elapsedSec = 120.0; // 极端休眠兜底，避免一次跳太远
 
         double stepDistance;
         if (mCadence > 0 && mStrideLength > 0) {
