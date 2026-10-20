@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- ADB 版：不声明 ACCESS_MOCK_LOCATION / WRITE_SECURE_SETTINGS，
+         改用 adb appops set ... android:mock_location allow / adb shell svc nfc enable -->
+</manifest>

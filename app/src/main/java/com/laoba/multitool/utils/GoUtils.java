@@ -366,10 +366,37 @@ public class GoUtils {
                 == PackageManager.PERMISSION_GRANTED;
     }
 
-    /** 用于提示用户的一次性授权命令 */
+    /** Android 是否声明了 WRITE_SECURE_SETTINGS（ADB 精简版不声明） */
+    public static boolean isWriteSecureSettingsDeclared(Context context) {
+        try {
+            android.content.pm.PackageInfo info = context.getPackageManager()
+                    .getPackageInfo(context.getPackageName(), android.content.pm.PackageManager.GET_PERMISSIONS);
+            String[] perms = info.requestedPermissions;
+            if (perms != null) {
+                for (String p : perms) {
+                    if ("android.permission.WRITE_SECURE_SETTINGS".equals(p)) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
+    /** 自动开启 NFC 的 adb 命令：声明了权限用 pm grant，否则用 svc 切系统开关 */
     public static String getNfcGrantCommand(Context context) {
-        return "adb shell pm grant " + context.getPackageName()
-                + " android.permission.WRITE_SECURE_SETTINGS";
+        if (isWriteSecureSettingsDeclared(context)) {
+            return "adb shell pm grant " + context.getPackageName()
+                    + " android.permission.WRITE_SECURE_SETTINGS";
+        }
+        return "adb shell svc nfc enable   # 部分机型有效；失败请手动打开 NFC 开关";
+    }
+
+    /** 模拟位置的 adb 授权命令（无需声明 ACCESS_MOCK_LOCATION） */
+    public static String getMockLocationAdbCommand(Context context) {
+        return "adb shell appops set " + context.getPackageName()
+                + " android:mock_location allow";
     }
 
     /** 打开系统 NFC 设置页 */

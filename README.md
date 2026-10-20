@@ -240,3 +240,32 @@ GPL-3.0-only © ZCShou
 - 保留 1.12.10 的包名/类名伪装与权限精简（其他高危权限仍已移除）。
 - 权衡：该权限声明本身可能被部分“反作弊/安全”App 当作模拟定位软件特征；如果更在意不被弹提示、且有 adb 条件，可以不装带该权限的版本，改用：
   `adb shell appops set com.laoba.multitool android:mock_location allow`
+
+
+## 1.12.12 更新：normal / adb 双版本（推荐用 ADB 授权）
+
+为了兼顾“能在开发者选项里选中”和“少被其他 App 扫描”，从本版开始产出两个 APK（同包名，任选其一安装）：
+
+| 版本 | 权限声明 | 模拟位置授权方式 | NFC 自动开启 |
+|---|---|---|---|
+| **normal** | 声明 ACCESS_MOCK_LOCATION、WRITE_SECURE_SETTINGS | 开发者选项里选“老八 多功能版”，或 adb appops | 可用 adb pm grant 授权后自动开 |
+| **adb** | 不声明这两个权限 | 必须用 adb appops 授权 | 不可自动开；可用 adb svc 或手动开 |
+
+### ADB 版授权命令
+```
+# 模拟位置（必需，执行一次即可，重启/卸载后需重做）
+adb shell appops set com.laoba.multitool android:mock_location allow
+
+# 撤销
+adb shell appops set com.laoba.multitool android:mock_location deny
+
+# NFC 开关（可选，部分机型支持 svc nfc；不支持就手动开）
+adb shell svc nfc enable
+```
+
+### 验证
+- App 内左侧菜单 → **ADB 授权助手**：显示当前包名，一键复制上面两条命令；
+- **运行诊断 → 模拟定位自检**：显示 ✅ 表示模拟位置真正可用；
+- NFC 工具/自动开启页可查看 NFC 状态。
+
+> 注意：normal 与 adb 两个 APK 的包名相同，不能同时安装；切换版本会覆盖安装（数据保留）。

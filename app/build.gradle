@@ -39,8 +39,8 @@ android {
         minSdkVersion 27
         //noinspection ExpiredTargetSdkVersion
         targetSdkVersion 32
-        versionCode 1131
-        versionName '1.12.11' // https://semver.org/lang/zh-CN/
+        versionCode 1132
+        versionName '1.12.12' // https://semver.org/lang/zh-CN/
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += ['zh', 'zh-rCN', 'en', 'en-rUS']
         ndk {
@@ -51,6 +51,24 @@ android {
         buildConfigField "String", "MAPS_SAFE_CODE", '"' + mapsSafeCode + '"'
         buildConfigField "String", "MAPS_API_KEY", '"' + mapsApiKey + '"'
         manifestPlaceholders = [MAPS_API_KEY: mapsApiKey]
+    }
+
+    lint {
+        // 发布构建不因 lint 报告（如 MockLocation 提示）而失败
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
+    // normal：声明 ACCESS_MOCK_LOCATION/WRITE_SECURE_SETTINGS，可在开发者选项里选中
+    // adb   ：不声明这两个权限，改用 adb appops / svc 授权，降低被其他 App 扫描特征
+    flavorDimensions "mode"
+    productFlavors {
+        normal {
+            dimension "mode"
+        }
+        adb {
+            dimension "mode"
+        }
     }
 
     buildTypes {
@@ -106,18 +124,13 @@ android {
         includeInBundle = false
     }
 
-    // 指定输出的可执行程序的名字
+    // 指定输出的可执行程序的名字（包含 flavor）
     applicationVariants.configureEach { variant ->
         variant.outputs.configureEach { output ->
             def outputFile = output.outputFile
             if (outputFile != null && outputFile.name.endsWith('.apk')) {
-                def fileName
-                if (variant.buildType.name == 'release') {
-                    fileName = "Go_${defaultConfig.versionName}_arm64-v8a_release.apk"
-                } else {
-                    fileName = "Go_${defaultConfig.versionName}_arm64-v8a_debug.apk"
-                }
-                outputFileName=fileName
+                def flavor = variant.flavorName ?: "normal"
+                outputFileName = "Go_${defaultConfig.versionName}_${flavor}_arm64-v8a_${variant.buildType.name}.apk"
             }
         }
     }

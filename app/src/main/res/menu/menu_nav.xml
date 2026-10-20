@@ -60,6 +60,10 @@
                 android:icon="@drawable/ic_user"
                 android:title="@string/nav_menu_perm" />
             <item
+                android:id="@+id/nav_adb"
+                android:icon="@drawable/ic_menu_dev"
+                android:title="@string/nav_menu_adb" />
+            <item
                 android:id="@+id/nav_diag"
                 android:icon="@drawable/ic_menu_feedback"
                 android:title="@string/nav_menu_diag" />

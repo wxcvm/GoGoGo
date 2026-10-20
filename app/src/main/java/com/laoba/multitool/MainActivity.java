@@ -315,7 +315,8 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
             GoUtils.DisplayToast(this, "NFC 已自动开启");
         } else if (ret == GoUtils.NFC_NEED_PERMISSION) {
             if (sharedPreferences != null
-                    && sharedPreferences.getBoolean("nfc_guide_suppressed", false)) {
+                    && (sharedPreferences.getBoolean("nfc_guide_suppressed", false)
+                    || sharedPreferences.getBoolean("nfc_guide_shown", false))) {
                 return;
             }
             XLog.i("NFC: 缺少 WRITE_SECURE_SETTINGS，弹窗引导用户授权");
@@ -328,8 +329,10 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
 
     private void showNfcPermissionGuide() {
         if (isFinishing()) return;
-        final String cmd = "adb shell pm grant " + getPackageName()
-                + " android.permission.WRITE_SECURE_SETTINGS";
+        if (sharedPreferences != null) {
+            sharedPreferences.edit().putBoolean("nfc_guide_shown", true).apply();
+        }
+        final String cmd = GoUtils.getNfcGrantCommand(this);
         new AlertDialog.Builder(this)
                 .setTitle("自动开启 NFC 需要一次授权")
                 .setMessage("请用数据线连接电脑，执行以下命令后重新打开应用：\n\n" + cmd
@@ -436,6 +439,36 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
     }
 
     /**
+     * ADB 授权助手：复制模拟位置 / NFC 的 adb 命令（ADB 版用）。
+     */
+    private void showAdbHelperDialog() {
+        final String mockCmd = GoUtils.getMockLocationAdbCommand(this);
+        final String nfcCmd = GoUtils.isWriteSecureSettingsDeclared(this)
+                ? "adb shell pm grant " + getPackageName()
+                + " android.permission.WRITE_SECURE_SETTINGS"
+                : "adb shell svc nfc enable   # 部分机型有效，失败请手动开 NFC";
+        String message = "当前包名：" + getPackageName()
+                + "\n\n模拟位置授权：\n" + mockCmd
+                + "\n\nNFC 开关（可选）：\n" + nfcCmd
+                + "\n\n提示：连续点击两次复制按钮可选择复制哪一条命令。";
+        new AlertDialog.Builder(this)
+                .setTitle("ADB 授权助手")
+                .setMessage(message)
+                .setPositiveButton("复制模拟定位命令", (d, w) -> copyToClipboard("mock command", mockCmd))
+                .setNeutralButton("复制 NFC 命令", (d, w) -> copyToClipboard("nfc command", nfcCmd))
+                .setNegativeButton("关闭", null)
+                .show();
+    }
+
+    private void copyToClipboard(String label, String text) {
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText(label, text));
+            GoUtils.DisplayToast(this, "已复制到剪贴板");
+        }
+    }
+
+    /**
      * 运行诊断：权限/GPS/网络/开发者选项/NFC/百度 AK 是否有效。
      */
     private void showDiagnosticsDialog() {
@@ -456,7 +489,9 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         sb.append("模拟位置授权：").append(GoUtils.isAllowMockLocation(this)
                 ? "已允许（开发者选项已选中本应用）" : "未允许（开发者选项→选择模拟位置信息应用）").append("\n");
         sb.append("NFC：").append(GoUtils.isNfcSupported(this) ? (GoUtils.isNfcEnabled(this) ? "已开启" : "支持但未开启") : "不支持").append("\n");
-        sb.append("NFC 自动开启授权：").append(GoUtils.hasWriteSecureSettings(this) ? "已授权" : "未授权").append("\n");
+        sb.append("NFC 自动开启授权：").append(
+                !GoUtils.isWriteSecureSettingsDeclared(this) ? "ADB版未声明权限（用 adb shell svc nfc enable）"
+                        : (GoUtils.hasWriteSecureSettings(this) ? "已授权" : "未授权")).append("\n");
         sb.append("（AK 检测走 Web 接口：若 AK 仅开通 Android SDK 服务，这里可能提示“服务被禁用”，但仍以地图是否显示为准）\n");
         final String baseInfo = sb.toString();
         dialog.setMessage(baseInfo + "百度 AK：检测中...");
@@ -777,6 +812,8 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                 startActivity(new Intent(MainActivity.this, NfcReaderActivity.class));
             } else if (id == R.id.nav_perm) {
                 showPermissionSettingsDialog();
+            } else if (id == R.id.nav_adb) {
+                showAdbHelperDialog();
             } else if (id == R.id.nav_diag) {
                 showDiagnosticsDialog();
             } else if (id == R.id.nav_settings) {
