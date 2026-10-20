@@ -269,3 +269,13 @@ adb shell svc nfc enable
 - NFC 工具/自动开启页可查看 NFC 状态。
 
 > 注意：normal 与 adb 两个 APK 的包名相同，不能同时安装；切换版本会覆盖安装（数据保留）。
+
+
+## 1.12.13 更新：NFC 工具“未安装该包名应用”修复
+
+- 原因：Android 11+ 的**包可见性限制**。本应用 targetSdk 32，查询未在 `<queries>` 中声明的第三方包（如 `com.eg.android.AlipayGphone`）会返回 NameNotFound，页面误报“未安装”。
+- 修复：
+  1. 声明 `QUERY_ALL_PACKAGES`（normal/adb 两版都加，与“老八 多功能版”参考 APK 做法一致）；
+  2. “模拟 NFC”不再先查安装状态再拦截，而是直接尝试 `ACTION_VIEW` 启动，失败才回退“打开应用/未安装”提示；
+  3. 包名提示增加 launchIntent 兜底，识别更准。
+- 注意：应用分身/工作资料里的应用受系统隔离，仍可能检测不到。

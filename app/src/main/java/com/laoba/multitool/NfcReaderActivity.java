@@ -151,14 +151,19 @@ public class NfcReaderActivity extends BaseActivity implements NfcAdapter.Reader
             hint.setText("");
             return;
         }
+        PackageManager pm = getPackageManager();
         try {
-            PackageManager pm = getPackageManager();
             android.content.pm.ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
             hint.setTextColor(0xFF4CAF50);
             hint.setText("已安装：" + pm.getApplicationLabel(info));
         } catch (Exception e) {
-            hint.setTextColor(0xFFE53935);
-            hint.setText("未安装该包名的应用，模拟 NFC 会失败");
+            if (pm.getLaunchIntentForPackage(pkg) != null) {
+                hint.setTextColor(0xFF4CAF50);
+                hint.setText("已安装该应用（未取到应用信息，仍可尝试模拟）");
+            } else {
+                hint.setTextColor(0xFFE53935);
+                hint.setText("未检测到该包名的应用，模拟 NFC 会失败");
+            }
         }
     }
 
@@ -341,18 +346,6 @@ public class NfcReaderActivity extends BaseActivity implements NfcAdapter.Reader
         }
 
         PackageManager pm = getPackageManager();
-        boolean installed;
-        try {
-            pm.getPackageInfo(pkg, 0);
-            installed = true;
-        } catch (Exception e) {
-            installed = false;
-        }
-        if (!installed) {
-            showSendStatus("未安装包名为 " + pkg + " 的应用", false);
-            return;
-        }
-
         Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
         intent.setPackage(pkg);
         intent.addCategory(Intent.CATEGORY_DEFAULT);
@@ -360,17 +353,20 @@ public class NfcReaderActivity extends BaseActivity implements NfcAdapter.Reader
         try {
             startActivity(intent);
             showSendStatus("已发送模拟跳转", true);
-        } catch (ActivityNotFoundException e) {
-            Intent launch = pm.getLaunchIntentForPackage(pkg);
-            if (launch != null) {
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(launch);
-                showSendStatus("目标应用未声明该链接，已直接打开应用", true);
-            } else {
-                showSendStatus("跳转失败：目标应用不支持该链接", false);
-            }
+            return;
+        } catch (ActivityNotFoundException ignored) {
         } catch (Exception e) {
             showSendStatus("跳转失败：" + e.getMessage(), false);
+            return;
+        }
+
+        Intent launch = pm.getLaunchIntentForPackage(pkg);
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(launch);
+            showSendStatus("目标应用未声明该链接，已直接打开应用", true);
+        } else {
+            showSendStatus("未安装包名为 " + pkg + " 的应用", false);
         }
     }
 
