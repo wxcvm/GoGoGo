@@ -342,3 +342,12 @@ adb shell svc nfc enable
   - 按钮：一键 root 授权、复制 ADB 命令、打开开发者选项、打开应用设置。
 - 有 root 时，App 启动会自动补授权：`appops set <pkg> android:mock_location allow`、`pm grant <pkg> android.permission.WRITE_SECURE_SETTINGS`（normal 版）、`svc nfc enable`；成功会 Toast 提示。
 - 授权持久性：appops/pm grant 在重启、覆盖安装后保留；卸载重装或 normal/adb 版本互换后需重新授权（root 会自动补）。
+
+
+## 1.12.21：定位注入误报 & NFC 启动弹窗修复
+
+- 路线页“定位注入失败”多为误报：fused provider 在多数 ROM 上无法添加（正常现象），旧代码把它的失败写进了错误状态。现在：
+  - fused 添加失败不再记录为注入失败；
+  - 每次重新初始化成功会清空旧错误；
+  - 如果 GPS/network 真的失败，状态会带具体异常信息（如 `addTestProvider(gps): SecurityException...`），便于排查。
+- 启动时不再自动弹 NFC 授权窗（只保留左侧菜单「NFC 自动开启」入口），NFC 检测/root 自动开启仍保留但不会打扰启动。

@@ -353,13 +353,9 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         if (ret == GoUtils.NFC_ENABLED) {
             GoUtils.DisplayToast(this, "NFC 已自动开启");
         } else if (ret == GoUtils.NFC_NEED_PERMISSION) {
-            if (sharedPreferences != null
-                    && (sharedPreferences.getBoolean("nfc_guide_suppressed", false)
-                    || sharedPreferences.getBoolean("nfc_guide_shown", false))) {
-                return;
-            }
-            XLog.i("NFC: 缺少 WRITE_SECURE_SETTINGS，弹窗引导用户授权");
-            showNfcPermissionGuide();
+            // 启动时不再自动弹授权窗（避免“明明开着还弹”的打扰），
+            // 需要时到 左侧菜单 → NFC 自动开启 里查看/授权。
+            XLog.i("NFC: 缺少 WRITE_SECURE_SETTINGS，启动不弹窗，可在菜单中授权");
         } else if (ret == GoUtils.NFC_FAILED) {
             XLog.e("NFC: 自动开启失败（可能被系统隐藏 API 策略拦截）");
             GoUtils.DisplayToast(this, "自动开启 NFC 失败，请到系统设置中手动开启");

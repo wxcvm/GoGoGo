@@ -408,7 +408,7 @@ public class ServiceGo extends Service {
             } catch (Exception ignored) {
             }
         } catch (Exception e) {
-            reportProviderError("addTestProvider(" + provider + ")");
+            reportProviderError("addTestProvider(" + provider + "): " + e.getMessage());
         }
     }
 
@@ -434,6 +434,8 @@ public class ServiceGo extends Service {
     }
 
     private void ensureTestProviders() {
+        // 重新初始化成功后清空上次的错误，避免状态里一直显示旧失败
+        mLastProviderError = null;
         try {
             if (!isProviderOn(LocationManager.GPS_PROVIDER)) {
                 addTestProvider(LocationManager.GPS_PROVIDER, false);
@@ -472,7 +474,7 @@ public class ServiceGo extends Service {
             mLocManager.setTestProviderLocation(LocationManager.GPS_PROVIDER,
                     buildMockLocation(LocationManager.GPS_PROVIDER, false));
         } catch (Exception e) {
-            reportProviderError("GPS 模拟位置注入");
+            reportProviderError("GPS 模拟位置注入: " + e.getMessage());
         }
     }
 
@@ -481,7 +483,7 @@ public class ServiceGo extends Service {
             mLocManager.setTestProviderLocation(LocationManager.NETWORK_PROVIDER,
                     buildMockLocation(LocationManager.NETWORK_PROVIDER, true));
         } catch (Exception e) {
-            reportProviderError("Network 模拟位置注入");
+            reportProviderError("Network 模拟位置注入: " + e.getMessage());
         }
     }
 
@@ -498,8 +500,13 @@ public class ServiceGo extends Service {
     }
 
     private void reportProviderError(String what) {
+        // fused provider 在部分 ROM 上本来就加不上，属于可忽略错误：
+        // 不能把它的失败记录成“定位注入失败”，否则会误报
+        if (mSuppressErrorReport) {
+            return;
+        }
         mLastProviderError = what;
-        if (mProviderErrorReported || mSuppressErrorReport || !mInjectionEnabled) {
+        if (mProviderErrorReported || !mInjectionEnabled) {
             return;
         }
         mProviderErrorReported = true;
