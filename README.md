@@ -351,3 +351,9 @@ adb shell svc nfc enable
   - 每次重新初始化成功会清空旧错误；
   - 如果 GPS/network 真的失败，状态会带具体异常信息（如 `addTestProvider(gps): SecurityException...`），便于排查。
 - 启动时不再自动弹 NFC 授权窗（只保留左侧菜单「NFC 自动开启」入口），NFC 检测/root 自动开启仍保留但不会打扰启动。
+
+
+## 1.12.22：修复 gps provider is not a test provider
+
+- 根因：`ensureTestProviders()` 用 `isProviderEnabled("gps")` 判断是否需要添加测试 Provider，但真实 GPS Provider 本来就是启用的，导致跳过 `addTestProvider`；随后 `setTestProviderLocation` 抛出 `gps provider is not a test provider`。
+- 修复：改为跟踪“本应用是否已成功添加测试 Provider”（mGpsProviderReady / mNetworkProviderReady），首次注入时必定 add；系统移除后注入失败的 catch 里会标记未就绪并每 2 秒重试添加。

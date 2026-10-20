@@ -75,6 +75,9 @@ public class ServiceGo extends Service {
     private int mLoopCounter = 0;
     private boolean mProvidersEnsured = false;
     private boolean mNotificationStarted = false;
+    private boolean mGpsProviderReady = false;
+    private boolean mNetworkProviderReady = false;
+    private long mLastProviderRetryMs = 0;
 
     private static final String PROVIDER_FUSED = "fused";
     private static final String PREF_LAT = "last_mock_lat";
@@ -189,6 +192,8 @@ public class ServiceGo extends Service {
         isStop = true;
         mProvidersEnsured = false;
         mNotificationStarted = false;
+        mGpsProviderReady = false;
+        mNetworkProviderReady = false;
         saveLastPosition();
 
         // 停止并移除位置更新线程
@@ -372,6 +377,13 @@ public class ServiceGo extends Service {
 
     // === Mock Location Providers ===
     private void removeTestProvider(String provider) {
+        if (LocationManager.GPS_PROVIDER.equals(provider)) {
+            mGpsProviderReady = false;
+        } else if (LocationManager.NETWORK_PROVIDER.equals(provider)) {
+            mNetworkProviderReady = false;
+        } else if (PROVIDER_FUSED.equals(provider)) {
+            mFusedProviderReady = false;
+        }
         try {
             mLocManager.setTestProviderEnabled(provider, false);
         } catch (Exception ignored) {
@@ -383,7 +395,7 @@ public class ServiceGo extends Service {
     }
 
     @SuppressLint("wrongconstant")
-    private void addTestProvider(String provider, boolean coarse) {
+    private boolean addTestProvider(String provider, boolean coarse) {
         removeTestProvider(provider);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -407,8 +419,17 @@ public class ServiceGo extends Service {
                 mLocManager.setTestProviderEnabled(provider, true);
             } catch (Exception ignored) {
             }
+            return true;
         } catch (Exception e) {
             reportProviderError("addTestProvider(" + provider + "): " + e.getMessage());
+            return false;
+        }
+    }
+
+    /** 注入失败时最多每 2 秒重试一次，避免每 100ms 反复 addTestProvider */
+    private void retryProvidersIfDue() {
+        if (android.os.SystemClock.elapsedRealtime() - mLastProviderRetryMs > 2000) {
+            ensureTestProviders();
         }
     }
 
@@ -424,8 +445,7 @@ public class ServiceGo extends Service {
         // fused provider 在部分 ROM 上不可添加，失败属于正常情况，不弹错误提示
         mSuppressErrorReport = true;
         try {
-            addTestProvider(PROVIDER_FUSED, false);
-            mFusedProviderReady = isProviderOn(PROVIDER_FUSED);
+            mFusedProviderReady = addTestProvider(PROVIDER_FUSED, false);
         } catch (Exception e) {
             mFusedProviderReady = false;
         } finally {
@@ -434,20 +454,24 @@ public class ServiceGo extends Service {
     }
 
     private void ensureTestProviders() {
+        mLastProviderRetryMs = android.os.SystemClock.elapsedRealtime();
         // 重新初始化成功后清空上次的错误，避免状态里一直显示旧失败
         mLastProviderError = null;
         try {
-            if (!isProviderOn(LocationManager.GPS_PROVIDER)) {
-                addTestProvider(LocationManager.GPS_PROVIDER, false);
+            // 注意：不能用 isProviderEnabled 判断！真实 gps/network provider 本来就是启用的，
+            // 之前因此跳过了 addTestProvider，随后 setTestProviderLocation 就报
+            // “gps provider is not a test provider”。这里用“我们自己是否添加成功”来跟踪。
+            if (!mGpsProviderReady) {
+                mGpsProviderReady = addTestProvider(LocationManager.GPS_PROVIDER, false);
             }
-            if (!isProviderOn(LocationManager.NETWORK_PROVIDER)) {
-                addTestProvider(LocationManager.NETWORK_PROVIDER, true);
+            if (!mNetworkProviderReady) {
+                mNetworkProviderReady = addTestProvider(LocationManager.NETWORK_PROVIDER, true);
             }
             if (!mFusedProviderReady) {
                 addTestProviderFused();
             }
         } catch (Exception e) {
-            reportProviderError("初始化模拟定位 Provider");
+            reportProviderError("初始化模拟定位 Provider: " + e.getMessage());
         }
     }
 
@@ -474,6 +498,8 @@ public class ServiceGo extends Service {
             mLocManager.setTestProviderLocation(LocationManager.GPS_PROVIDER,
                     buildMockLocation(LocationManager.GPS_PROVIDER, false));
         } catch (Exception e) {
+            mGpsProviderReady = false;
+            retryProvidersIfDue();
             reportProviderError("GPS 模拟位置注入: " + e.getMessage());
         }
     }
@@ -483,6 +509,8 @@ public class ServiceGo extends Service {
             mLocManager.setTestProviderLocation(LocationManager.NETWORK_PROVIDER,
                     buildMockLocation(LocationManager.NETWORK_PROVIDER, true));
         } catch (Exception e) {
+            mNetworkProviderReady = false;
+            retryProvidersIfDue();
             reportProviderError("Network 模拟位置注入: " + e.getMessage());
         }
     }
