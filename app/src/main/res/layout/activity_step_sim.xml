@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F5F6F8"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/bg_nfc_card"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="模拟步频（LSPosed 模块）"
+                android:textColor="#222222"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="作用：在目标应用（如支付宝）进程内注入计步传感器事件，使其读到模拟步数。\n\n使用步骤：\n1. 本页开启并设置步频范围（例如 100~180 步/分）；\n2. 打开 LSPosed 管理器 → 模块 → 勾选本应用；\n3. 点“作用域”，勾选支付宝等目标应用；\n4. 强行停止目标应用后重新打开。\n\n说明：每次步间隔会在设定范围内随机变化，不会出现固定节律；步数为单调累加。"
+                android:textColor="#666666"
+                android:textSize="13sp" />
+
+            <CheckBox
+                android:id="@+id/cb_step_enabled"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="启用步数模拟" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="步频下限（步/分）"
+                android:textColor="#008577"
+                android:textSize="13sp" />
+
+            <EditText
+                android:id="@+id/et_step_min"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_nfc_input"
+                android:inputType="number"
+                android:text="100"
+                android:textColor="#222222" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="步频上限（步/分）"
+                android:textColor="#008577"
+                android:textSize="13sp" />
+
+            <EditText
+                android:id="@+id/et_step_max"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_nfc_input"
+                android:inputType="number"
+                android:text="180"
+                android:textColor="#222222" />
+
+            <Button
+                android:id="@+id/btn_step_save"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:backgroundTint="@color/colorPrimary"
+                android:text="保存"
+                android:textColor="#FFFFFF" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

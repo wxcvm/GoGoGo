@@ -30,6 +30,16 @@
         <meta-data
             android:name="com.baidu.lbsapi.API_KEY"
             android:value="${MAPS_API_KEY}" />
+
+        <!-- LSPosed 模块声明 -->
+        <meta-data android:name="xposedmodule" android:value="true" />
+        <meta-data android:name="xposeddescription" android:value="步数模拟模块：向目标应用注入范围内随机步频的计步数据（需 LSPosed）" />
+        <meta-data android:name="xposedminversion" android:value="82" />
+
+        <provider
+            android:name=".StepConfigProvider"
+            android:authorities="${applicationId}.stepconfig"
+            android:exported="true" />
         <uses-library
             android:name="org.apache.http.legacy"
             android:required="false" />
@@ -81,6 +91,12 @@
             android:name=".HistoryActivity"
             android:label="@string/app_history"
             android:exported="false" />
+
+        <activity
+            android:name=".StepSimActivity"
+            android:label="步数模拟(LSPosed)"
+            android:parentActivityName=".MainActivity"
+            android:theme="@style/AppTheme" />
 
         <activity
             android:name=".NfcReaderActivity"

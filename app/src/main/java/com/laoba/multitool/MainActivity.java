@@ -814,6 +814,8 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                 showPermissionSettingsDialog();
             } else if (id == R.id.nav_adb) {
                 showAdbHelperDialog();
+            } else if (id == R.id.nav_stepsim) {
+                startActivity(new Intent(MainActivity.this, StepSimActivity.class));
             } else if (id == R.id.nav_diag) {
                 showDiagnosticsDialog();
             } else if (id == R.id.nav_settings) {

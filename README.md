@@ -297,3 +297,23 @@ adb shell svc nfc enable
 - 服务内部状态加 `volatile`，修复偶发“点了开始模拟但位置不动”的可见性问题。
 
 > 重要限制：本应用只能模拟 **GPS/网络定位**，无法伪造手机硬件计步传感器（TYPE_STEP_COUNTER）。支付宝运动/蚂蚁森林等按系统计步传感器统计的步数，免 root 的普通应用无法写入；路线模拟里的“步频/步数”只是运动数据展示与位移速度换算，不会变成系统步数。
+
+
+## 1.12.17：LSPosed 步数模拟（同一 APK，无需另装模块）
+
+本应用同时是 LSPosed 模块：在目标运动 App 进程内 hook SensorManager 的 STEP_COUNTER/STEP_DETECTOR，按设定范围随机步频注入假的计步 SensorEvent；GPS/配速仍由本应用的路线模拟注入。两者配合可满足“里程 + 配速 + 步频”类跑步计划校验。
+
+### 使用步骤
+1. 安装本 APK（normal 或 adb 版均可）；
+2. 打开 App → 左侧菜单 → **步数模拟(LSPosed)** → 勾选“启用步数模拟”，设置步频范围（例如 100~180，需落在目标 App 要求的 60~240 内）→ 保存；
+3. 打开 **LSPosed 管理器 → 模块**，启用“老八 多功能版”；
+4. 点“作用域”，勾选目标 App（支付宝 / 校园跑等）；
+5. 强行停止目标 App 后重新打开（LSPosed 只在 App 启动时注入）；
+6. 回本 App 用「路线模拟」注入 GPS：路线里程 ≥ 目标最低里程，配速填目标范围内（如 6.00 分钟/公里），开始模拟；
+7. 用「运行诊断 → 模拟定位自检」确认 GPS 注入正常。
+
+### 说明与限制
+- 模块配置通过 `content://com.laoba.multitool.stepconfig` 读取，可在“步数模拟(LSPosed)”页修改，改完需重启目标 App；
+- 仅对通过 Android SensorManager 读取计步的应用有效；使用 Health Connect、厂商健康数据或自建计步的应用可能无效；
+- 部分 App 会校验传感器来源/行为风控，不保证 100% 通过；
+- 若目标 App 步数仍为 0，可在 LSPosed 日志中搜索 “GoGoGo StepSim” 查看 hook 是否生效。

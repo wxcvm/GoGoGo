@@ -29,3 +29,8 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+
+# LSPosed 模块入口与 Hook 类（通过 assets/xposed_init 反射加载，必须保留）
+-keep class com.laoba.multitool.xposed.** { *; }
+-keep class de.robv.android.xposed.** { *; }
+-dontwarn de.robv.android.xposed.**
