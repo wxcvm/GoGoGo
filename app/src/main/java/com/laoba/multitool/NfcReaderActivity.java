@@ -9,6 +9,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.nfc.NdefMessage;
 import android.nfc.NdefRecord;
+import androidx.preference.PreferenceManager;
 import android.nfc.NfcAdapter;
 import android.nfc.Tag;
 import android.nfc.tech.Ndef;
@@ -54,6 +55,11 @@ public class NfcReaderActivity extends BaseActivity implements NfcAdapter.Reader
         mTvSendStatus = findViewById(R.id.tv_nfc_send_status);
         mEtUrl = findViewById(R.id.et_nfc_url);
         mEtPackage = findViewById(R.id.et_nfc_package);
+
+        // 恢复上次输入的 URL/包名
+        android.content.SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(this);
+        mEtUrl.setText(sp.getString("nfc_tool_url", ""));
+        mEtPackage.setText(sp.getString("nfc_tool_pkg", ""));
 
         mEtPackage.addTextChangedListener(new android.text.TextWatcher() {
             @Override
@@ -104,6 +110,7 @@ public class NfcReaderActivity extends BaseActivity implements NfcAdapter.Reader
     @Override
     protected void onPause() {
         super.onPause();
+        saveInputs();
         if (mNfcAdapter != null && mReaderEnabled) {
             try {
                 mNfcAdapter.disableReaderMode(this);
@@ -165,6 +172,13 @@ public class NfcReaderActivity extends BaseActivity implements NfcAdapter.Reader
                 hint.setText("未检测到该包名的应用，模拟 NFC 会失败");
             }
         }
+    }
+
+    private void saveInputs() {
+        PreferenceManager.getDefaultSharedPreferences(this).edit()
+                .putString("nfc_tool_url", mEtUrl.getText().toString().trim())
+                .putString("nfc_tool_pkg", mEtPackage.getText().toString().trim())
+                .apply();
     }
 
     private void copyText(String label, EditText editText) {
@@ -344,30 +358,53 @@ public class NfcReaderActivity extends BaseActivity implements NfcAdapter.Reader
             url = "https://" + url;
             mEtUrl.setText(url);
         }
-
+        saveInputs();
         PackageManager pm = getPackageManager();
-        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-        intent.setPackage(pkg);
-        intent.addCategory(Intent.CATEGORY_DEFAULT);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        final Uri uri = Uri.parse(url);
+
+        // 方案 1：模拟真实的 NFC 标签事件（ACTION_NDEF_DISCOVERED），大多数支持 NFC 标签的 App 走这条
         try {
-            startActivity(intent);
-            showSendStatus("已发送模拟跳转", true);
+            NdefRecord record = NdefRecord.createUri(uri);
+            NdefMessage message = new NdefMessage(new NdefRecord[]{record});
+            Intent ndefIntent = new Intent(NfcAdapter.ACTION_NDEF_DISCOVERED);
+            ndefIntent.setData(uri);
+            ndefIntent.putExtra(NfcAdapter.EXTRA_NDEF_MESSAGES, new NdefMessage[]{message});
+            ndefIntent.addCategory(Intent.CATEGORY_DEFAULT);
+            ndefIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ndefIntent.setPackage(pkg);
+            startActivity(ndefIntent);
+            showSendStatus("已发送模拟 NFC 标签事件", true);
             return;
         } catch (ActivityNotFoundException ignored) {
-        } catch (Exception e) {
-            showSendStatus("跳转失败：" + e.getMessage(), false);
-            return;
+        } catch (Exception ignored) {
         }
 
+        // 方案 2：普通深链 ACTION_VIEW 并定向到目标应用
+        try {
+            Intent viewIntent = new Intent(Intent.ACTION_VIEW, uri);
+            viewIntent.addCategory(Intent.CATEGORY_DEFAULT);
+            viewIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            viewIntent.setPackage(pkg);
+            startActivity(viewIntent);
+            showSendStatus("已通过深链跳转", true);
+            return;
+        } catch (ActivityNotFoundException ignored) {
+        } catch (Exception ignored) {
+        }
+
+        // 方案 3：只打开应用首页
         Intent launch = pm.getLaunchIntentForPackage(pkg);
         if (launch != null) {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(launch);
-            showSendStatus("目标应用未声明该链接，已直接打开应用", true);
-        } else {
-            showSendStatus("未安装包名为 " + pkg + " 的应用", false);
+            try {
+                startActivity(launch);
+                showSendStatus("目标应用无法解析该链接，已只打开应用", true);
+                return;
+            } catch (Exception ignored) {
+            }
         }
+
+        showSendStatus("未安装包名为 " + pkg + " 的应用，或该应用不支持此链接", false);
     }
 
     private void showSendStatus(String message, boolean success) {
