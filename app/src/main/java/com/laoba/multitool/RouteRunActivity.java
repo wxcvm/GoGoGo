@@ -254,6 +254,11 @@ public class RouteRunActivity extends BaseActivity {
             return;
         }
 
+        if (!GoUtils.isAllowMockLocation(this)) {
+            showMockAuthDialog();
+            return;
+        }
+
         boolean useCadence = mCbCadenceMode.isChecked();
         boolean usePace = mCbPaceMode.isChecked();
         double speed;
@@ -338,6 +343,36 @@ public class RouteRunActivity extends BaseActivity {
         }
     }
 
+    /** 未授权模拟位置时给出对应授权方式（normal 版选开发者选项，ADB 版用 appops 命令） */
+    private void showMockAuthDialog() {
+        final boolean declared = GoUtils.isWriteSecureSettingsDeclared(this);
+        final String mockCmd = GoUtils.getMockLocationAdbCommand(this);
+        String message = declared
+                ? "还没有把本应用选为模拟位置应用。\n\n请打开 开发者选项 → 选择模拟位置信息应用 → 选中“老八 多功能版”，然后重试。"
+                : "当前是 ADB 版，未声明模拟定位权限。\n\n请在电脑上执行一次：\n" + mockCmd
+                + "\n\n执行后回到本页重试；如果失效可重新执行该命令。";
+        new AlertDialog.Builder(this)
+                .setTitle("模拟定位未授权")
+                .setMessage(message)
+                .setPositiveButton("复制命令", (d, w) -> {
+                    android.content.ClipboardManager cm =
+                            (android.content.ClipboardManager) getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("mock command", mockCmd));
+                        GoUtils.DisplayToast(this, "命令已复制");
+                    }
+                })
+                .setNeutralButton("开发者选项", (d, w) -> {
+                    try {
+                        startActivity(new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
+                    } catch (Exception e) {
+                        GoUtils.DisplayToast(this, "无法打开开发者选项");
+                    }
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
     /** 运动模式预设：步频(步/分) + 步幅(米) */
     private void applyPreset(double cadence, double stride) {
         if (mCbPaceMode.isChecked()) {
@@ -413,10 +448,11 @@ public class RouteRunActivity extends BaseActivity {
         double kcal = distanceMeters / 1000.0 * 60.0;
         double avgCadence = mCurrentCadence > 0
                 ? steps / Math.max(0.001, elapsedSec / 60.0) : 0;
+        String mockStatus = mServiceBinder == null ? "" : " | 定位注入: " + mServiceBinder.getMockStatusText();
         return String.format(Locale.US,
-                "步数: %d 步 | 距离: %.0f 米 | 时长: %s | 配速: %s | 约 %.0f 千卡 | 步频: %.0f 步/分",
+                "步数: %d 步 | 距离: %.0f 米 | 时长: %s | 配速: %s | 约 %.0f 千卡 | 步频: %.0f 步/分%s",
                 steps, distanceMeters, formatDuration(elapsedSec), formatPace(elapsedSec, distanceMeters),
-                kcal, avgCadence);
+                kcal, avgCadence, mockStatus);
     }
 
     private String formatDuration(double sec) {

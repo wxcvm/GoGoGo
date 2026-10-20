@@ -140,6 +140,14 @@
                 android:text="模拟 NFC"
                 android:textColor="#FFFFFF"
                 android:textSize="16sp" />
+
+            <Button
+                android:id="@+id/btn_nfc_write"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="写入 NFC 标签（需实体标签）"
+                android:textSize="14sp" />
         </LinearLayout>
 
         <LinearLayout

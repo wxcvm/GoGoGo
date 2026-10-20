@@ -39,6 +39,7 @@ public class NfcReaderActivity extends BaseActivity implements NfcAdapter.Reader
     private EditText mEtUrl;
     private EditText mEtPackage;
     private boolean mReaderEnabled = false;
+    private boolean mWriteMode = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -79,6 +80,7 @@ public class NfcReaderActivity extends BaseActivity implements NfcAdapter.Reader
         findViewById(R.id.btn_nfc_copy_url).setOnClickListener(v -> copyText("跳转 URL", mEtUrl));
         findViewById(R.id.btn_nfc_copy_package).setOnClickListener(v -> copyText("应用包名", mEtPackage));
         findViewById(R.id.btn_nfc_simulate).setOnClickListener(v -> simulateNfc());
+        findViewById(R.id.btn_nfc_write).setOnClickListener(v -> startWriteMode());
         findViewById(R.id.btn_nfc_settings).setOnClickListener(v -> {
             if (!GoUtils.openNfcSettings(this)) {
                 GoUtils.DisplayToast(this, "无法打开 NFC 设置页");
@@ -194,8 +196,76 @@ public class NfcReaderActivity extends BaseActivity implements NfcAdapter.Reader
         }
     }
 
+    private void startWriteMode() {
+        String url = mEtUrl.getText().toString().trim();
+        String pkg = mEtPackage.getText().toString().trim();
+        if (url.isEmpty() || pkg.isEmpty()) {
+            showSendStatus("请先填写跳转 URL 和应用包名", false);
+            return;
+        }
+        if (!url.contains("://")) {
+            url = "https://" + url;
+            mEtUrl.setText(url);
+        }
+        if (mNfcAdapter == null || !mNfcAdapter.isEnabled()) {
+            showSendStatus("请先开启 NFC", false);
+            refreshStatus();
+            enableReaderIfPossible();
+            return;
+        }
+        saveInputs();
+        mWriteMode = true;
+        mTvStatus.setText("写入模式：请把可写的 NFC 标签（NTAG213/215/216 等）靠近手机");
+        showSendStatus("等待 NFC 标签…", true);
+        enableReaderIfPossible();
+    }
+
+    private void writeTag(Tag tag) {
+        String url = mEtUrl.getText().toString().trim();
+        String pkg = mEtPackage.getText().toString().trim();
+        try {
+            Uri uri = Uri.parse(url);
+            NdefMessage message = new NdefMessage(new NdefRecord[]{
+                    NdefRecord.createUri(uri),
+                    NdefRecord.createApplicationRecord(pkg)
+            });
+            Ndef ndef = Ndef.get(tag);
+            if (ndef != null) {
+                if (!ndef.isWritable()) {
+                    showSendStatus("该 NFC 标签不可写（只读标签）", false);
+                    mWriteMode = false;
+                    return;
+                }
+                ndef.connect();
+                ndef.writeNdefMessage(message);
+                ndef.close();
+                showSendStatus("写入成功：以后用手机碰这个标签就会触发跳转", true);
+                mWriteMode = false;
+                return;
+            }
+            android.nfc.tech.NdefFormatable formatable = android.nfc.tech.NdefFormatable.get(tag);
+            if (formatable != null) {
+                formatable.connect();
+                formatable.format(message);
+                formatable.close();
+                showSendStatus("空白标签已格式化并写入成功", true);
+                mWriteMode = false;
+                return;
+            }
+            showSendStatus("该标签不支持 NDEF，无法写入", false);
+            mWriteMode = false;
+        } catch (Exception e) {
+            mWriteMode = false;
+            showSendStatus("写入失败：" + e.getMessage(), false);
+        }
+    }
+
     @Override
     public void onTagDiscovered(Tag tag) {
+        if (mWriteMode) {
+            writeTag(tag);
+            return;
+        }
         String url = null;
         String pkg = null;
         StringBuilder other = new StringBuilder();
@@ -404,7 +474,8 @@ public class NfcReaderActivity extends BaseActivity implements NfcAdapter.Reader
             }
         }
 
-        showSendStatus("未安装包名为 " + pkg + " 的应用，或该应用不支持此链接", false);
+        showSendStatus("模拟失败：NDEF 标签事件和深链都未被 " + pkg
+                + " 接收（可能该校验 NFC 来源），可改用下方「写入 NFC 标签」用实体标签触发", false);
     }
 
     private void showSendStatus(String message, boolean success) {

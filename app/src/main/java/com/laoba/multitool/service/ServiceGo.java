@@ -43,10 +43,10 @@ public class ServiceGo extends Service {
     public static final double DEFAULT_ALT = 55.0D;
     public static final float DEFAULT_BEA = 0.0F;
 
-    private double mCurLat = DEFAULT_LAT;
-    private double mCurLng = DEFAULT_LNG;
-    private double mCurAlt = DEFAULT_ALT;
-    private float mCurBea = DEFAULT_BEA;
+    private volatile double mCurLat = DEFAULT_LAT;
+    private volatile double mCurLng = DEFAULT_LNG;
+    private volatile double mCurAlt = DEFAULT_ALT;
+    private volatile float mCurBea = DEFAULT_BEA;
     private double mSpeed = 1.2;
 
     private static final int HANDLER_MSG_ID = 0;
@@ -66,8 +66,9 @@ public class ServiceGo extends Service {
 
     // 位置状态：没有设置过模拟位置前不注入，避免默认坐标（济南）导致"定位跑到别的省"
     private SharedPreferences mPrefs;
-    private boolean mHasPosition = false;
-    private boolean mInjectionEnabled = false; // 未开始模拟/传送前不注入，避免后台一直挂在模拟定位状态
+    private volatile boolean mHasPosition = false;
+    private volatile boolean mInjectionEnabled = false; // 未开始模拟/传送前不注入，避免后台一直挂在模拟定位状态
+    private volatile String mLastProviderError = null;
     private boolean mProviderErrorReported = false;
     private boolean mSuppressErrorReport = false;
     private boolean mFusedProviderReady = false;
@@ -83,8 +84,8 @@ public class ServiceGo extends Service {
     private JoyStick mJoyStick;
 
     // === 模拟与循环相关变量 ===
-    private boolean isRouteSimulating = false;
-    private List<double[]> mRoutePoints;
+    private volatile boolean isRouteSimulating = false;
+    private volatile List<double[]> mRoutePoints;
     private int mCurrentRouteIndex = 0;
     private float mDistanceTraveledInSegment = 0;
     private int mTargetLoopCount = 1;
@@ -473,6 +474,7 @@ public class ServiceGo extends Service {
     }
 
     private void reportProviderError(String what) {
+        mLastProviderError = what;
         if (mProviderErrorReported || mSuppressErrorReport) {
             return;
         }
@@ -589,6 +591,20 @@ public class ServiceGo extends Service {
 
         public boolean hasPosition() {
             return mHasPosition;
+        }
+
+        /** 模拟定位注入状态：ok / 未开始 / 失败原因 */
+        public String getMockStatusText() {
+            if (!mInjectionEnabled) {
+                return "未开始注入";
+            }
+            if (mLastProviderError != null) {
+                return "注入失败：" + mLastProviderError;
+            }
+            if (!mHasPosition) {
+                return "等待位置";
+            }
+            return "正常";
         }
     }
 }
