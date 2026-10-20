@@ -73,6 +73,8 @@ public class ServiceGo extends Service {
     private boolean mSuppressErrorReport = false;
     private boolean mFusedProviderReady = false;
     private int mLoopCounter = 0;
+    private boolean mProvidersEnsured = false;
+    private boolean mNotificationStarted = false;
 
     private static final String PROVIDER_FUSED = "fused";
     private static final String PREF_LAT = "last_mock_lat";
@@ -120,11 +122,28 @@ public class ServiceGo extends Service {
         super.onCreate();
         mLocManager = (LocationManager) this.getSystemService(Context.LOCATION_SERVICE);
         mPrefs = PreferenceManager.getDefaultSharedPreferences(this);
-        ensureTestProviders();
         loadLastPositionIntoState();
         initGoLocation();
-        initNotification();
         initJoyStick();
+        // 注意：这里不要初始化 TestProvider / 前台通知。
+        // 启动 App 只是 bindService 拿 Binder，若此时创建 provider，未授权模拟定位就会
+        // 弹“模拟定位未生效”，且白白挂一条通知。改为真正开始注入时再初始化。
+    }
+
+    /** 真正开始注入前才初始化 TestProvider 和前台通知 */
+    private void ensureInjectionReady() {
+        if (!mProvidersEnsured) {
+            mProvidersEnsured = true;
+            ensureTestProviders();
+        }
+        if (!mNotificationStarted) {
+            mNotificationStarted = true;
+            try {
+                initNotification();
+            } catch (Exception e) {
+                XLog.e("ServiceGo: initNotification failed: " + e);
+            }
+        }
     }
 
     @Override
@@ -143,6 +162,7 @@ public class ServiceGo extends Service {
             mCurAlt = intent.getDoubleExtra(MainActivity.ALT_MSG_ID, mCurAlt);
             mHasPosition = true;
             mInjectionEnabled = true;
+            ensureInjectionReady();
             saveLastPosition();
         }
         if (mJoyStick != null) {
@@ -167,6 +187,8 @@ public class ServiceGo extends Service {
     @Override
     public void onDestroy() {
         isStop = true;
+        mProvidersEnsured = false;
+        mNotificationStarted = false;
         saveLastPosition();
 
         // 停止并移除位置更新线程
@@ -241,11 +263,11 @@ public class ServiceGo extends Service {
                             processRouteStep();
                         }
                         mLoopCounter++;
-                        if (mLoopCounter % 50 == 1) {
-                            // 每 5 秒兜底检查一次 Provider，防止被系统/其他应用重置
-                            ensureTestProviders();
-                        }
                         if (mHasPosition && mInjectionEnabled) {
+                            if (mLoopCounter % 50 == 1) {
+                                // 每 5 秒兜底检查一次 Provider，防止被系统/其他应用重置
+                                ensureTestProviders();
+                            }
                             setLocationNetwork();
                             setLocationGPS();
                             setLocationFused();
@@ -477,7 +499,7 @@ public class ServiceGo extends Service {
 
     private void reportProviderError(String what) {
         mLastProviderError = what;
-        if (mProviderErrorReported || mSuppressErrorReport) {
+        if (mProviderErrorReported || mSuppressErrorReport || !mInjectionEnabled) {
             return;
         }
         mProviderErrorReported = true;
@@ -526,6 +548,7 @@ public class ServiceGo extends Service {
             mCurAlt = alt;
             mHasPosition = true;
             mInjectionEnabled = true;
+            ensureInjectionReady();
             saveLastPosition();
             mLocHandler.sendEmptyMessage(HANDLER_MSG_ID);
             if (mJoyStick != null) mJoyStick.setCurrentPosition(mCurLng, mCurLat, mCurAlt);
@@ -562,6 +585,7 @@ public class ServiceGo extends Service {
             mCurLat = routePoints.get(0)[1];
             mHasPosition = true;
             mInjectionEnabled = true;
+            ensureInjectionReady();
             saveLastPosition();
             isRouteSimulating = true;
         }

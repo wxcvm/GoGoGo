@@ -350,14 +350,33 @@ public class GoUtils {
         }
     }
 
-    /** NFC 当前是否已开启 */
+    /** NFC 当前是否已开启（部分 ROM 上 NfcAdapter.isEnabled 与系统开关不一致，做兜底） */
     public static boolean isNfcEnabled(Context context) {
         try {
             NfcAdapter adapter = (NfcAdapter) context.getSystemService(Context.NFC_SERVICE);
-            return adapter != null && adapter.isEnabled();
-        } catch (Exception e) {
-            return false;
+            if (adapter != null && adapter.isEnabled()) {
+                return true;
+            }
+        } catch (Exception ignored) {
         }
+        try {
+            // 部分机型/新系统上开关状态在 Settings 里，避免“NFC 明明开着还弹窗”
+            int global = android.provider.Settings.Global.getInt(
+                    context.getContentResolver(), "nfc_on", -1);
+            if (global == 1) {
+                return true;
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            int secure = android.provider.Settings.Secure.getInt(
+                    context.getContentResolver(), "nfc_on", -1);
+            if (secure == 1) {
+                return true;
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
     }
 
     /** 是否已通过 adb 授予 WRITE_SECURE_SETTINGS */

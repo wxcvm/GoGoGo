@@ -303,8 +303,15 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
      * 启动时自动开启 NFC；没有 WRITE_SECURE_SETTINGS 时给出一次授权引导。
      */
     private void autoEnableNfc() {
-        // NFC 已经开着就什么都不做，避免“明明开着还弹窗”
-        if (GoUtils.isNfcEnabled(this)) {
+        boolean nfcOn = GoUtils.isNfcEnabled(this);
+        if (nfcOn) {
+            if (sharedPreferences != null) {
+                sharedPreferences.edit().putBoolean("nfc_last_enabled", true).apply();
+            }
+            return;
+        }
+        // 有的 ROM/NFC 服务状态刷新有延迟：上次检测到开着，这次先不弹窗打扰
+        if (sharedPreferences != null && sharedPreferences.getBoolean("nfc_last_enabled", false)) {
             return;
         }
         if (!GoUtils.isNfcSupported(this)) {
@@ -369,6 +376,9 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
             return;
         }
         final boolean enabled = GoUtils.isNfcEnabled(this);
+        if (enabled && sharedPreferences != null) {
+            sharedPreferences.edit().putBoolean("nfc_last_enabled", true).apply();
+        }
         final boolean granted = GoUtils.hasWriteSecureSettings(this);
         final String command = GoUtils.getNfcGrantCommand(this);
         String message = "NFC 状态：" + (enabled ? "已开启" : "未开启")

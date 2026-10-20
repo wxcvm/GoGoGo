@@ -325,3 +325,10 @@ adb shell svc nfc enable
 - 统计栏距离/配速改为按“速度 × 时间”计算，不再用步数×步幅，避免步频引擎抖动导致配速漂移。
 - 统计栏新增显示当前速度（m/s 与 km/h），便于核对。
 - 注意：按步频模式的速度 = 步频 ÷ 60 × 步幅，例如 180 步/分 × 0.75 m = 2.25 m/s（约 7'24"/km）；要固定配速请用“按配速”模式。
+
+
+## 1.12.19：启动弹窗 / 模拟定位未生效修复
+
+- 打开 App 就提示“模拟定位未生效”：原因是启动时 bindService 会创建 ServiceGo，而 onCreate 里立即初始化 TestProvider 和前台通知；未授权模拟定位时 addTestProvider 失败弹 Toast。现在改为**真正开始模拟/定位时才初始化**，打开 App 不再初始化、不再弹提示、也不再挂通知。
+- NFC 每次启动弹授权引导：NFC 开启判断增加 Settings.Global/Secure 的 `nfc_on` 兜底，并记忆“上次检测到已开启”，避免 ROM 状态同步延迟误判；确认开着时完全不弹窗。
+- 提醒：ADB 版仍需执行一次 `adb shell appops set com.laoba.multitool android:mock_location allow`；normal 版需在开发者选项选中本应用。现在只在开始模拟时检查并提示。
