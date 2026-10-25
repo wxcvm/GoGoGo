@@ -357,3 +357,15 @@ adb shell svc nfc enable
 
 - 根因：`ensureTestProviders()` 用 `isProviderEnabled("gps")` 判断是否需要添加测试 Provider，但真实 GPS Provider 本来就是启用的，导致跳过 `addTestProvider`；随后 `setTestProviderLocation` 抛出 `gps provider is not a test provider`。
 - 修复：改为跟踪“本应用是否已成功添加测试 Provider”（mGpsProviderReady / mNetworkProviderReady），首次注入时必定 add；系统移除后注入失败的 catch 里会标记未就绪并每 2 秒重试添加。
+
+
+## 1.12.23：迁移到 libxposed 现代 API 102
+
+- 依赖从旧版 `de.robv.android.xposed:api:82` 换成 `io.github.libxposed:api:102.0.0`（compileOnly）。
+- 模块入口/元数据改为现代 API 规范：
+  - `META-INF/xposed/java_init.list`：`com.laoba.multitool.xposed.StepSimModule`
+  - `META-INF/xposed/module.prop`：`minApiVersion=101`、`targetApiVersion=102`
+  - `META-INF/xposed/scope.list`：默认支付宝/微信/步道乐跑/运动世界校园
+  - 移除旧的 `assets/xposed_init` 与 `xposedmodule/xposeddescription/xposedminversion` meta-data
+- Hook 方式改为 `hook(method).intercept(chain -> ...)`；配置通过 `getRemotePreferences("step_sim")` 读取（StepSimActivity 保存的 enabled/cadence_min/cadence_max）。
+- 需要支持 API 102 的 LSPosed 版本；启用模块后在作用域勾选目标 App，并重启目标 App。
