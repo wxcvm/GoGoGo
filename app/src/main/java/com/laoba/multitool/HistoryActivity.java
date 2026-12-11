@@ -72,9 +72,9 @@ public class HistoryActivity extends BaseActivity {
 
         initLocationDataBase();
 
-        initSearchView();
-
         initRecordListView();
+
+        initSearchView();
     }
 
     @Override
@@ -175,8 +175,13 @@ public class HistoryActivity extends BaseActivity {
         double limits;
         try {
             limits = Double.parseDouble(sharedPreferences.getString("setting_pos_history", getResources().getString(R.string.history_expiration)));
-        } catch (NumberFormatException e) {  // GOOD: The exception is caught.
-            limits = 7;
+        } catch (NumberFormatException | ClassCastException e) {
+            Log.w("HistoryActivity", "Invalid history retention setting; skipping archive");
+            return;
+        }
+        if (!Double.isFinite(limits) || limits < 0 || limits > Long.MAX_VALUE / 86400.0) {
+            Log.w("HistoryActivity", "Invalid history retention range; skipping archive");
+            return;
         }
         final long weekSecond = (long) (limits * 24 * 60 * 60);
 
@@ -231,7 +236,7 @@ public class HistoryActivity extends BaseActivity {
                 } else {
                     List<Map<String, Object>> searchRet = new ArrayList<>();
                     for (int i = 0; i < mAllRecord.size(); i++){
-                        if (mAllRecord.get(i).toString().indexOf(newText) > 0){
+                        if (mAllRecord.get(i).toString().contains(newText)){
                             searchRet.add(mAllRecord.get(i));
                         }
                     }
