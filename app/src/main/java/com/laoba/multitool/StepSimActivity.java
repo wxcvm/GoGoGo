@@ -15,7 +15,6 @@ import androidx.appcompat.app.ActionBar;
 import com.laoba.multitool.utils.GoUtils;
 
 import java.io.File;
-import java.io.RandomAccessFile;
 
 import io.github.libxposed.service.XposedService;
 import io.github.libxposed.service.XposedServiceHelper;
@@ -139,13 +138,13 @@ public class StepSimActivity extends BaseActivity {
         int ramp = prefs().getInt("ramp_per_min", 3000);
         int min = prefs().getInt("cadence_min", 165);
         int max = prefs().getInt("cadence_max", 180);
-        String channel = bound ? "LSPosed 已连接" : "本地直连（Provider）已生效";
+        String channel = bound ? "LSPosed 已连接" : "框架连接未确认";
         String mode = quick ? ("快速 " + ramp + " 步/分") : ("真实步频 " + min + "~" + max + " 步/分");
         String progress = readProgress();
-        mTvStatus.setText(channel + " · 模块" + (enabled ? "已启用" : "已停止")
+        mTvStatus.setText(channel + " · 本地设置" + (enabled ? "开启" : "关闭")
                 + " · 目标 " + target + " 步 · " + mode + "\n"
                 + (progress.isEmpty() ? "进度：暂无记录（目标 App 未重启或未涨步）" : "进度：" + progress) + "\n"
-                + "保存后约 1 秒生效；到目标自动停，改大目标会自动续跑");
+                + "此页面显示本地配置及已有记录，不代表其他应用已应用配置");
         mTvStatus.setTextColor(enabled ? 0xFF1B7E3C : 0xFFB3261E);
     }
 
@@ -218,8 +217,8 @@ public class StepSimActivity extends BaseActivity {
         pushRemote();
         refreshStatus(mService != null);
         GoUtils.DisplayToast(this, enabled
-                ? "已保存：目标 " + target + " 步，重启目标 App 后开始"
-                : "已保存：模块已关闭");
+                ? "已保存本地目标设置：" + target + " 步"
+                : "已保存本地关闭设置");
     }
 
     private boolean pushRemote() {        XposedService service = mService != null ? mService : sService;
@@ -251,7 +250,7 @@ public class StepSimActivity extends BaseActivity {
         mCbEnabled.setChecked(false);
         pushRemote();
         refreshStatus(mService != null);
-        GoUtils.DisplayToast(this, "已停止：目标 App 不再涨步");
+        GoUtils.DisplayToast(this, "已保存本地停止设置，外部状态未确认");
     }
 
     /** 按微信当前显示值校准，扣掉已经显示过的步数，避免继续超目标 */
@@ -273,7 +272,7 @@ public class StepSimActivity extends BaseActivity {
                 .putInt("calib_token", token)
                 .apply();
         pushRemote();
-        GoUtils.DisplayToast(this, "已校准：显示 " + display + " 步，1 秒内生效");
+        GoUtils.DisplayToast(this, "已保存本地校准设置：" + display + " 步");
     }
 
     /** 重启所有目标 App，让模块重新读取配置与进度 */
@@ -287,7 +286,7 @@ public class StepSimActivity extends BaseActivity {
         try {
             Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", cmd.toString()});
             p.waitFor();
-            GoUtils.DisplayToast(this, "已重启微信/支付宝/乐跑");
+            GoUtils.DisplayToast(this, "已提交重启操作，应用状态未验证");
         } catch (Throwable t) {
             GoUtils.DisplayToast(this, "重启失败：" + t);
         }
@@ -306,7 +305,7 @@ public class StepSimActivity extends BaseActivity {
         } catch (Throwable ignored) {
         }
         pushRemote();
-        GoUtils.DisplayToast(this, "已重置（token=" + token + "），重启目标 App 后从 0 开始");
+        GoUtils.DisplayToast(this, "已保存本地重置设置，外部状态未确认");
         restartTargets();
     }
 

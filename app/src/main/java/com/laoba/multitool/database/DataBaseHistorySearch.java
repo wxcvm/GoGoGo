@@ -48,13 +48,21 @@ public class DataBaseHistorySearch extends SQLiteOpenHelper {
     }
 
     public static void saveHistorySearch(SQLiteDatabase sqLiteDatabase, ContentValues contentValues) {
+        boolean transactionStarted = false;
         try {
-            // 先删除原来的记录，再插入新记录
+            sqLiteDatabase.beginTransaction();
+            transactionStarted = true;
+            // 在同一事务中替换历史记录，插入失败时保留旧记录
             String searchKey = contentValues.get(DataBaseHistorySearch.DB_COLUMN_KEY).toString();
             sqLiteDatabase.delete(DataBaseHistorySearch.TABLE_NAME, DataBaseHistorySearch.DB_COLUMN_KEY + " = ?", new String[] {searchKey});
-            sqLiteDatabase.insert(DataBaseHistorySearch.TABLE_NAME, null, contentValues);
+            sqLiteDatabase.insertOrThrow(DataBaseHistorySearch.TABLE_NAME, null, contentValues);
+            sqLiteDatabase.setTransactionSuccessful();
         } catch (Exception e) {
             XLog.e("DATABASE: insert error");
+        } finally {
+            if (transactionStarted) {
+                sqLiteDatabase.endTransaction();
+            }
         }
     }
 }
