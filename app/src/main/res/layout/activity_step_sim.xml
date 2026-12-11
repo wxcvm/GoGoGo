@@ -11,80 +11,187 @@
         android:orientation="vertical"
         android:padding="16dp">
 
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="步数模拟"
+            android:textColor="#222222"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_step_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="检测中…"
+            android:textColor="#666666"
+            android:textSize="13sp" />
+
+        <CheckBox
+            android:id="@+id/cb_step_enabled"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="启用步数模拟" />
+
+        <CheckBox
+            android:id="@+id/cb_step_quick"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="快速模式（按固定速率刷；关闭后按真实步频）" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="今日目标步数"
+            android:textColor="#008577"
+            android:textSize="13sp" />
+
+        <EditText
+            android:id="@+id/et_step_direct"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="@drawable/bg_nfc_input"
+            android:inputType="number"
+            android:text="20000"
+            android:textColor="#222222" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="快速模式速率（步/分，默认 3000）"
+            android:textColor="#008577"
+            android:textSize="13sp" />
+
+        <EditText
+            android:id="@+id/et_step_ramp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="@drawable/bg_nfc_input"
+            android:inputType="number"
+            android:text="3000"
+            android:textColor="#222222" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="真实步频范围（步/分，乐跑/健康跑用 160~180，上限 240）"
+            android:textColor="#008577"
+            android:textSize="13sp" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:background="@drawable/bg_nfc_card"
-            android:padding="16dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="模拟步频（LSPosed 模块）"
-                android:textColor="#222222"
-                android:textSize="18sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="作用：在目标应用（如支付宝）进程内注入计步传感器事件，使其读到模拟步数。\n\n使用步骤：\n1. 本页开启并设置步频范围（例如 100~180 步/分）；\n2. 打开 LSPosed 管理器 → 模块 → 勾选本应用；\n3. 点“作用域”，勾选支付宝等目标应用；\n4. 强行停止目标应用后重新打开。\n\n说明：每次步间隔会在设定范围内随机变化，不会出现固定节律；步数为单调累加。"
-                android:textColor="#666666"
-                android:textSize="13sp" />
-
-            <CheckBox
-                android:id="@+id/cb_step_enabled"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="启用步数模拟" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="步频下限（步/分）"
-                android:textColor="#008577"
-                android:textSize="13sp" />
+            android:orientation="horizontal">
 
             <EditText
                 android:id="@+id/et_step_min"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
+                android:layout_weight="1"
                 android:background="@drawable/bg_nfc_input"
                 android:inputType="number"
-                android:text="100"
+                android:text="165"
                 android:textColor="#222222" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="步频上限（步/分）"
-                android:textColor="#008577"
-                android:textSize="13sp" />
 
             <EditText
                 android:id="@+id/et_step_max"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
                 android:layout_marginTop="4dp"
+                android:layout_weight="1"
                 android:background="@drawable/bg_nfc_input"
                 android:inputType="number"
                 android:text="180"
                 android:textColor="#222222" />
-
-            <Button
-                android:id="@+id/btn_step_save"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:backgroundTint="@color/colorPrimary"
-                android:text="保存"
-                android:textColor="#FFFFFF" />
         </LinearLayout>
+
+        <Button
+            android:id="@+id/btn_step_save"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:backgroundTint="@color/colorPrimary"
+            android:text="保存配置"
+            android:textColor="#FFFFFF" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="校准：填微信运动现在显示的步数（只增不减，超出只能止血）"
+            android:textColor="#008577"
+            android:textSize="13sp" />
+
+        <EditText
+            android:id="@+id/et_step_calib"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="@drawable/bg_nfc_input"
+            android:inputType="number"
+            android:text="0"
+            android:textColor="#222222" />
+
+        <Button
+            android:id="@+id/btn_step_calib"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#3B6EA5"
+            android:text="按当前显示校准（防止超过目标）"
+            android:textColor="#FFFFFF" />
+
+        <Button
+            android:id="@+id/btn_step_stop"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#B3261E"
+            android:text="停止（立即关闭涨步）"
+            android:textColor="#FFFFFF" />
+
+        <Button
+            android:id="@+id/btn_step_restart"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#8A5A00"
+            android:text="重启微信（root）"
+            android:textColor="#FFFFFF" />
+
+        <Button
+            android:id="@+id/btn_step_reset"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#5E6B7A"
+            android:text="重置所有目标 App 的今日进度"
+            android:textColor="#FFFFFF" />
+
+        <Button
+            android:id="@+id/btn_step_scope"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#5E6B7A"
+            android:text="申请作用域（微信/支付宝/乐跑/健康跑）"
+            android:textColor="#FFFFFF" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="说明：只改本地计步传感器读数，不动服务器数据。每个目标 App 各自记进度、各自到目标停表；保存后约 1 秒生效，改大目标会自动续跑，无需重启目标 App。"
+            android:textColor="#888888"
+            android:textSize="12sp" />
     </LinearLayout>
 </ScrollView>

@@ -39,8 +39,8 @@ android {
         minSdkVersion 27
         //noinspection ExpiredTargetSdkVersion
         targetSdkVersion 32
-        versionCode 1143
-        versionName '1.12.23' // https://semver.org/lang/zh-CN/
+        versionCode 1155
+        versionName '1.12.35' // https://semver.org/lang/zh-CN/
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += ['zh', 'zh-rCN', 'en', 'en-rUS']
         ndk {
@@ -139,6 +139,9 @@ android {
 dependencies {
     // libxposed 现代 API 102（运行期由 LSPosed 提供，不打包）
     compileOnly files('xposed-libs/libxposed-api-102.jar')
+    // libxposed 服务 API 102（App 端写远程配置/申请作用域，需要打包进 APK）
+    implementation files('xposed-libs/libxposed-service-102.jar')
+    implementation files('xposed-libs/libxposed-interface-102.jar')
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     // AppCompat 1.5.1 开始显式依赖于 Lifecycle 2.5.1 和 SavedState 1.2.0
     implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.5.1'

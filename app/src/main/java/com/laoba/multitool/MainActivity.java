@@ -296,7 +296,6 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         if (!GoUtils.isNetworkAvailable(this)) {
             GoUtils.DisplayToast(this, getResources().getString(R.string.app_error_network));
         }
-        autoEnableNfc();
         autoFixAuthorizationWithRoot();
     }
 
@@ -308,8 +307,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         final boolean needMock = !GoUtils.isAllowMockLocation(this);
         final boolean needNfcGrant = GoUtils.isWriteSecureSettingsDeclared(this)
                 && !GoUtils.hasWriteSecureSettings(this);
-        final boolean needNfcOn = GoUtils.isNfcSupported(this) && !GoUtils.isNfcEnabled(this);
-        if (!needMock && !needNfcGrant && !needNfcOn) {
+        if (!needMock && !needNfcGrant) {
             return;
         }
         new Thread(() -> {
@@ -318,13 +316,11 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
             }
             boolean mock = needMock && GoUtils.grantMockLocationViaRoot(this);
             boolean wss = needNfcGrant && GoUtils.grantWriteSecureSettingsViaRoot(this);
-            boolean nfc = needNfcOn && GoUtils.enableNfcViaRoot(this);
-            if (mock || wss || nfc) {
+            if (mock || wss) {
                 runOnUiThread(() -> {
                     StringBuilder msg = new StringBuilder("已通过 root 自动完成：");
                     if (mock) msg.append("模拟位置授权 ");
                     if (wss) msg.append("NFC 自动开启授权 ");
-                    if (nfc) msg.append("NFC 开关 ");
                     GoUtils.DisplayToast(this, msg.toString().trim());
                 });
             }

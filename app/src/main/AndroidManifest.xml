@@ -35,6 +35,11 @@
             android:name=".StepConfigProvider"
             android:authorities="${applicationId}.stepconfig"
             android:exported="true" />
+        <!-- libxposed 服务入口：LSPosed 通过它把远程配置/作用域服务 binder 交给本模块 -->
+        <provider
+            android:name="io.github.libxposed.service.XposedProvider"
+            android:authorities="${applicationId}.XposedService"
+            android:exported="true" />
         <uses-library
             android:name="org.apache.http.legacy"
             android:required="false" />
