@@ -42,17 +42,25 @@ public class DataBaseHistoryLocation extends SQLiteOpenHelper {
 
     // 保存选择的位置
     public static void saveHistoryLocation(SQLiteDatabase sqLiteDatabase, ContentValues contentValues) {
+        boolean transactionStarted = false;
         try {
-            // 先删除原来的记录，再插入新记录
+            sqLiteDatabase.beginTransaction();
+            transactionStarted = true;
+            // 在同一事务中替换历史记录，插入失败时保留旧记录
             String longitudeWgs84 = contentValues.getAsString(DB_COLUMN_LONGITUDE_WGS84);
             String latitudeWgs84 = contentValues.getAsString(DB_COLUMN_LATITUDE_WGS84);
             sqLiteDatabase.delete(TABLE_NAME,
                             DB_COLUMN_LONGITUDE_WGS84 + " = ? AND " +
                             DB_COLUMN_LATITUDE_WGS84 + " = ?",
                     new String[] {longitudeWgs84, latitudeWgs84});
-            sqLiteDatabase.insert(TABLE_NAME, null, contentValues);
+            sqLiteDatabase.insertOrThrow(TABLE_NAME, null, contentValues);
+            sqLiteDatabase.setTransactionSuccessful();
         } catch (Exception e) {
             XLog.e("DATABASE: insert error");
+        } finally {
+            if (transactionStarted) {
+                sqLiteDatabase.endTransaction();
+            }
         }
     }
 
