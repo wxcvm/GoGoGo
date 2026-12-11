@@ -79,7 +79,9 @@ public class HistoryActivity extends BaseActivity {
 
     @Override
     protected void onDestroy() {
-        mHistoryLocationDB.close();
+        if (mHistoryLocationDB != null && mHistoryLocationDB.isOpen()) {
+            mHistoryLocationDB.close();
+        }
         super.onDestroy();
     }
 
@@ -133,10 +135,9 @@ public class HistoryActivity extends BaseActivity {
     private List<Map<String, Object>> fetchAllRecord() {
         List<Map<String, Object>> data = new ArrayList<>();
 
-        try {
-            Cursor cursor = mHistoryLocationDB.query(DataBaseHistoryLocation.TABLE_NAME, null,
+        try (Cursor cursor = mHistoryLocationDB.query(DataBaseHistoryLocation.TABLE_NAME, null,
                     DataBaseHistoryLocation.DB_COLUMN_ID + " > ?", new String[] {"0"},
-                    null, null, DataBaseHistoryLocation.DB_COLUMN_TIMESTAMP + " DESC", null);
+                    null, null, DataBaseHistoryLocation.DB_COLUMN_TIMESTAMP + " DESC", null)) {
 
             while (cursor.moveToNext()) {
                 Map<String, Object> item = new HashMap<>();
@@ -144,10 +145,9 @@ public class HistoryActivity extends BaseActivity {
                 String Location = cursor.getString(1);
                 String Longitude = cursor.getString(2);
                 String Latitude = cursor.getString(3);
-                long TimeStamp = cursor.getInt(4);
+                long TimeStamp = cursor.getLong(4);
                 String BD09Longitude = cursor.getString(5);
                 String BD09Latitude = cursor.getString(6);
-                Log.d("TB", ID + "\t" + Location + "\t" + Longitude + "\t" + Latitude + "\t" + TimeStamp + "\t" + BD09Longitude + "\t" + BD09Latitude);
                 BigDecimal bigDecimalLongitude = BigDecimal.valueOf(Double.parseDouble(Longitude));
                 BigDecimal bigDecimalLatitude = BigDecimal.valueOf(Double.parseDouble(Latitude));
                 BigDecimal bigDecimalBDLongitude = BigDecimal.valueOf(Double.parseDouble(BD09Longitude));
@@ -163,7 +163,6 @@ public class HistoryActivity extends BaseActivity {
                 item.put(KEY_LNG_LAT_CUSTOM, "[经度:" + doubleBDLongitude + " 纬度:" + doubleBDLatitude + "]");
                 data.add(item);
             }
-            cursor.close();
         } catch (Exception e) {
             data.clear();
             Log.e("HistoryActivity", "ERROR - fetchAllRecord");
