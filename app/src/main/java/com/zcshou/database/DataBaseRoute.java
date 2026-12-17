@@ -80,9 +80,9 @@ public class DataBaseRoute extends SQLiteOpenHelper {
             cursor = db.query(TABLE_NAME, null, null, null, null, null, COL_TIMESTAMP + " DESC");
             if (cursor != null && cursor.moveToFirst()) {
                 do {
-                    int id = cursor.getInt(cursor.getColumnIndex(COL_ID));
-                    String name = cursor.getString(cursor.getColumnIndex(COL_NAME));
-                    String json = cursor.getString(cursor.getColumnIndex(COL_POINTS_JSON));
+                    int id = cursor.getInt(cursor.getColumnIndexOrThrow(COL_ID));
+                    String name = cursor.getString(cursor.getColumnIndexOrThrow(COL_NAME));
+                    String json = cursor.getString(cursor.getColumnIndexOrThrow(COL_POINTS_JSON));
                     list.add(new RouteInfo(id, name, json));
                 } while (cursor.moveToNext());
             }
