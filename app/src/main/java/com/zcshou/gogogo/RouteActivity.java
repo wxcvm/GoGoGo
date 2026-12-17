@@ -22,6 +22,8 @@ import com.zcshou.database.DataBaseRoute;
 import com.zcshou.utils.GoUtils;
 
 import java.util.List;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class RouteActivity extends BaseActivity {
 
@@ -103,17 +105,34 @@ public class RouteActivity extends BaseActivity {
     private void showImportDialog() {
         // 获取剪贴板内容
         ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        if (clipboard == null || !clipboard.hasPrimaryClip() || clipboard.getPrimaryClip().getItemCount() == 0) {
+        ClipData clip = clipboard == null ? null : clipboard.getPrimaryClip();
+        if (clip == null || clip.getItemCount() == 0) {
             GoUtils.DisplayToast(this, "剪贴板为空，请先复制路线数据");
             return;
         }
 
-        CharSequence text = clipboard.getPrimaryClip().getItemAt(0).getText();
+        CharSequence text = clip.getItemAt(0).getText();
         if (TextUtils.isEmpty(text)) {
             GoUtils.DisplayToast(this, "剪贴板内容无效");
             return;
         }
         String jsonContent = text.toString();
+        try {
+            JSONArray points = new JSONArray(jsonContent);
+            if (points.length() < 2) throw new IllegalArgumentException("Too few points");
+            for (int i = 0; i < points.length(); i++) {
+                JSONObject point = points.getJSONObject(i);
+                double lat = point.getDouble("lat");
+                double lng = point.getDouble("lng");
+                if (!Double.isFinite(lat) || !Double.isFinite(lng)
+                        || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+                    throw new IllegalArgumentException("Invalid coordinates");
+                }
+            }
+        } catch (Exception e) {
+            GoUtils.DisplayToast(this, "路线数据格式错误");
+            return;
+        }
 
         // 弹出输入框让用户输入路线名称
         final EditText input = new EditText(this);
@@ -129,7 +148,12 @@ public class RouteActivity extends BaseActivity {
                         name = "未命名路线_" + System.currentTimeMillis();
                     }
                     // 保存到数据库
-                    mDB.saveRoute(name, jsonContent);
+                    try {
+                        mDB.saveRoute(name, jsonContent);
+                    } catch (android.database.SQLException e) {
+                        GoUtils.DisplayToast(RouteActivity.this, "导入失败，无法保存路线");
+                        return;
+                    }
                     GoUtils.DisplayToast(RouteActivity.this, "导入成功");
                     refreshList();
                 })
@@ -159,18 +183,33 @@ public class RouteActivity extends BaseActivity {
     // 导出路线到剪贴板
     private void exportRoute(DataBaseRoute.RouteInfo routeInfo) {
         ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard == null) {
+            GoUtils.DisplayToast(this, "剪贴板不可用");
+            return;
+        }
         ClipData clip = ClipData.newPlainText("RouteData", routeInfo.pointsJson);
         clipboard.setPrimaryClip(clip);
         GoUtils.DisplayToast(this, "路线数据已复制到剪贴板");
     }
 
     // 确认删除
+    @Override
+    protected void onDestroy() {
+        if (mDB != null) mDB.close();
+        super.onDestroy();
+    }
+
     private void confirmDelete(DataBaseRoute.RouteInfo routeInfo) {
         new AlertDialog.Builder(this)
                 .setTitle("确认删除")
                 .setMessage("确定要删除路线 \"" + routeInfo.name + "\" 吗？")
                 .setPositiveButton("删除", (dialog, which) -> {
-                    mDB.deleteRoute(routeInfo.id);
+                    try {
+                        mDB.deleteRoute(routeInfo.id);
+                    } catch (android.database.SQLException e) {
+                        GoUtils.DisplayToast(RouteActivity.this, "删除失败");
+                        return;
+                    }
                     GoUtils.DisplayToast(RouteActivity.this, "已删除");
                     refreshList();
                 })
