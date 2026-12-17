@@ -190,12 +190,21 @@ public class RouteRunActivity extends BaseActivity {
             }
 
 
-            String speedStr = mEtSpeed.getText().toString();
-            double speed = TextUtils.isEmpty(speedStr) ? 30 : Double.parseDouble(speedStr);
-
-            String loopStr = mEtLoopCount.getText().toString();
-            int loopCount = TextUtils.isEmpty(loopStr) ? 1 : Integer.parseInt(loopStr);
-            if (loopCount <= 0) loopCount = 1;
+            double speed;
+            int loopCount;
+            try {
+                String speedStr = mEtSpeed.getText().toString().trim();
+                String loopStr = mEtLoopCount.getText().toString().trim();
+                speed = TextUtils.isEmpty(speedStr) ? 30 : Double.parseDouble(speedStr);
+                loopCount = TextUtils.isEmpty(loopStr) ? 1 : Integer.parseInt(loopStr);
+            } catch (NumberFormatException e) {
+                GoUtils.DisplayToast(this, "请输入有效的速度和循环次数");
+                return;
+            }
+            if (!Double.isFinite(speed) || speed <= 0 || loopCount <= 0) {
+                GoUtils.DisplayToast(this, "速度和循环次数必须大于零");
+                return;
+            }
 
             // === 获取浮动状态 ===
             boolean isFloat = mCbSpeedFloat != null && mCbSpeedFloat.isChecked();
