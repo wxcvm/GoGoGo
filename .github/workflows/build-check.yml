@@ -8,11 +8,11 @@ on:
   # 仓库收到 Push 时触发
   push:
     branches:
-      - master
+      - main
   # 仓库收到 pull_request 时触发
   pull_request:
     branches:
-      - master
+      - main
 
 # 一个 workflow 执行一个或多个 job，这些 job 被组织在 jobs 字段下
 jobs:
@@ -41,11 +41,22 @@ jobs:
           cache: gradle
       # 创建 local.properties 文件
       - name: Create local.properties
+        env:
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          MAPS_SAFE_CODE: ${{ secrets.MAPS_SAFE_CODE }}
         run: |
-          cat << EOF > local.properties
-          MAPS_API_KEY=${{ secrets.MAPS_API_KEY }}
-          MAPS_SAFE_CODE=${{ secrets.MAPS_SAFE_CODE }}
-          EOF
+          # Keep Gradle's existing defaults when CI secrets are unavailable.
+          python3 - <<'PY'
+          import json
+          import os
+          with open('local.properties', 'w', encoding='utf-8') as properties:
+              for name in ('MAPS_API_KEY', 'MAPS_SAFE_CODE'):
+                  value = os.environ.get(name, '').strip()
+                  if len(value) >= 2 and value.startswith('"') and value.endswith('"'):
+                      value = value[1:-1]
+                  if value:
+                      properties.write(f'{name}={json.dumps(value)}\n')
+          PY
       # 给 gradlew 增加执行权限
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
