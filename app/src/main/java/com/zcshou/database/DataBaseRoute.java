@@ -46,15 +46,11 @@ public class DataBaseRoute extends SQLiteOpenHelper {
     // 保存路线
     public void saveRoute(String name, String pointsJson) {
         SQLiteDatabase db = this.getWritableDatabase();
-        try {
-            ContentValues cv = new ContentValues();
-            cv.put(COL_NAME, name);
-            cv.put(COL_POINTS_JSON, pointsJson);
-            cv.put(COL_TIMESTAMP, System.currentTimeMillis());
-            db.insert(TABLE_NAME, null, cv);
-        } catch (Exception e) {
-            XLog.e("DATABASE: Save route error", e);
-        }
+        ContentValues cv = new ContentValues();
+        cv.put(COL_NAME, name);
+        cv.put(COL_POINTS_JSON, pointsJson);
+        cv.put(COL_TIMESTAMP, System.currentTimeMillis());
+        db.insertOrThrow(TABLE_NAME, null, cv);
     }
 
     // === 新增：简单的路线信息模型 ===
