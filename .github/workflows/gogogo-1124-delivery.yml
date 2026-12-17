@@ -1,0 +1,138 @@
+name: GoGoGo 1.12.4 delivery
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/gogogo-1124-delivery.yml']
+permissions:
+  contents: read
+concurrency:
+  group: gogogo-delivery-1124
+  cancel-in-progress: false
+jobs:
+  package:
+    if: >-
+      github.repository == 'wxcvm/GoGoGo' && github.ref == 'refs/heads/main' &&
+      github.event.head_commit.message == 'ci(release): build and verify GoGoGo 1.12.4'
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.package.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+          cache: gradle
+      - name: Configure map settings
+        env:
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          MAPS_SAFE_CODE: ${{ secrets.MAPS_SAFE_CODE }}
+        run: |
+          umask 077
+          python3 - <<'PY'
+          import json, os
+          with open('local.properties', 'w', encoding='utf-8') as f:
+              for name in ('MAPS_API_KEY', 'MAPS_SAFE_CODE'):
+                  value = os.environ.get(name, '').strip()
+                  if len(value) >= 2 and value.startswith('"') and value.endswith('"'):
+                      value = value[1:-1]
+                  if value:
+                      f.write(f'{name}={json.dumps(value)}\n')
+          PY
+      - name: Test and build ARM64 APK
+        run: bash ./gradlew --no-daemon :app:testReleaseUnitTest :app:assembleRelease
+      - id: package
+        name: Validate signing and package identity
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGN_ALIAS: ${{ secrets.ALIAS }}
+          KS_PASS: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          MAPS_SAFE_CODE: ${{ secrets.MAPS_SAFE_CODE }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          src=(app/build/outputs/apk/release/Go_1.12.4_arm64-v8a_release.apk)
+          test "${#src[@]}" -eq 1
+          bt="${ANDROID_HOME}/build-tools/36.0.0"
+          apksigner="$bt/apksigner"
+          aapt="$bt/aapt2"
+          sign_digest() {
+            "$apksigner" verify --print-certs "$1" | awk -F': ' '/^Signer #1 certificate SHA-256 digest: / {print $2}'
+          }
+          legacy="$(sign_digest "${src[0]}")"
+          [[ "$legacy" =~ ^[0-9a-f]{64}$ ]]
+          map=no
+          if [[ -n "$MAPS_API_KEY" && -n "$MAPS_SAFE_CODE" ]]; then map=configured-not-device-tested; fi
+          sign=no-private-key-or-public-legacy-key
+          apk="${src[0]}"
+          if [[ -n "$SIGNING_KEY" && -n "$SIGN_ALIAS" && -n "$KS_PASS" && -n "$KEY_PASS" ]]; then
+            umask 077
+            ks="$(mktemp)"
+            signed="$(mktemp --suffix=.apk)"
+            trap 'rm -f -- "$ks" "$signed" "$signed.idsig"' EXIT
+            printf '%s' "$SIGNING_KEY" | base64 --decode > "$ks"
+            "$apksigner" sign --v4-signing-enabled false --ks "$ks" --ks-key-alias "$SIGN_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out "$signed" "$apk"
+            actual="$(sign_digest "$signed")"
+            [[ "$actual" =~ ^[0-9a-f]{64}$ ]]
+            if [[ "$actual" != "$legacy" ]]; then sign=project-key; apk="$signed"; fi
+          fi
+          mkdir -p delivery
+          ready=false
+          if [[ "$sign" == project-key && "$map" == configured-not-device-tested ]]; then
+            target=delivery/GoGoGo-1.12.4-arm64.apk
+            ready=true
+          else
+            target=delivery/GoGoGo-1.12.4-arm64-test-only.apk
+          fi
+          cp "$apk" "$target"
+          "$apksigner" verify --verbose --print-certs "$target" > delivery/signature.txt
+          "$aapt" dump badging "$target" > delivery/badging.txt
+          grep -Eq "^package: name='com.zcshou.gogogo' versionCode='1124' versionName='1\.12\.4'" delivery/badging.txt
+          grep -Eq "^native-code: 'arm64-v8a'$" delivery/badging.txt
+          printf 'commit=%s\nmap=%s\nsigner=%s\nreal_device=not_run\n' "$GITHUB_SHA" "$map" "$sign" | tee delivery/status.txt
+          (cd delivery; sha256sum -- *.apk > SHA256SUMS.txt; sha256sum --check SHA256SUMS.txt)
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GoGoGo-1.12.4-ARM64-verified
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 7
+  release:
+    needs: package
+    if: needs.package.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: GoGoGo-1.12.4-ARM64-verified
+          path: delivery
+      - name: Publish validated version if tag is still unused
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd delivery
+          sha256sum --check SHA256SUMS.txt
+          test -f GoGoGo-1.12.4-arm64.apk
+          grep -Fx "commit=$GITHUB_SHA" status.txt
+          grep -Fx 'signer=project-key' status.txt
+          if gh release view v1.12.4 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'Release already exists; refusing to overwrite.'
+            exit 1
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.12.4" >/dev/null 2>&1; then
+            echo 'Tag already exists; refusing to republish.'
+            exit 1
+          fi
+          gh release create v1.12.4 GoGoGo-1.12.4-arm64.apk SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'GoGoGo 1.12.4' \
+            --notes 'Android ARM64 build. Fixes history and route-data integrity, retention handling, and route editing. Release unit tests, package structure, and signing were checked; device runtime and map requests were not tested.'
