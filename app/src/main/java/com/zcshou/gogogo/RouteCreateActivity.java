@@ -39,6 +39,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 public class RouteCreateActivity extends BaseActivity {
@@ -257,7 +258,8 @@ public class RouteCreateActivity extends BaseActivity {
         }
         if (mPoints.size() >= 2) {
             OverlayOptions polyline = new PolylineOptions()
-                    .points(mPoints)
+                    .points(Arrays.asList(mPoints.get(mPoints.size() - 2),
+                            mPoints.get(mPoints.size() - 1)))
                     .width(10)
                     .color(0xAAFF0000);
             mBaiduMap.addOverlay(polyline);
@@ -275,7 +277,7 @@ public class RouteCreateActivity extends BaseActivity {
                 .setTitle("保存路线")
                 .setView(input)
                 .setPositiveButton("保存", (dialog, which) -> {
-                    String name = input.getText().toString();
+                    String name = input.getText().toString().trim();
                     if (!TextUtils.isEmpty(name)) {
                         saveToDb(name);
                     } else {
@@ -327,8 +329,15 @@ public class RouteCreateActivity extends BaseActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if(mLocClient != null) mLocClient.stop();
-        if(mMapView != null) mMapView.onDestroy();
-        if(mDb != null) mDb.close();
+        if (mLocClient != null) {
+            mLocClient.stop();
+            mLocClient = null;
+        }
+        if (mMapView != null) {
+            mMapView.onDestroy();
+            mMapView = null;
+            mBaiduMap = null;
+        }
+        if (mDb != null) mDb.close();
     }
 }
