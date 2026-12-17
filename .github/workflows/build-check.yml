@@ -45,7 +45,7 @@ jobs:
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
           MAPS_SAFE_CODE: ${{ secrets.MAPS_SAFE_CODE }}
         run: |
-          # The secrets plugin expects valid Java string literals, even without secrets.
+          # Keep Gradle's existing defaults when CI secrets are unavailable.
           python3 - <<'PY'
           import json
           import os
@@ -54,7 +54,8 @@ jobs:
                   value = os.environ.get(name, '').strip()
                   if len(value) >= 2 and value.startswith('"') and value.endswith('"'):
                       value = value[1:-1]
-                  properties.write(f'{name}={json.dumps(value)}\n')
+                  if value:
+                      properties.write(f'{name}={json.dumps(value)}\n')
           PY
       # 给 gradlew 增加执行权限
       - name: Grant execute permission for gradlew
